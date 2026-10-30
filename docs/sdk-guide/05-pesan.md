@@ -54,7 +54,8 @@ Badan permintaan:
 | Field | Isi |
 |---|---|
 | `endpoint_id` | titik kirim |
-| `contact` | penerima — `{id}`, `{phone_number}` (WhatsApp), `{channel, external_id}` (Instagram/Messenger: pelanggan harus pernah menghubungi akun ini), atau `{email}` (kontak yang sudah ada). Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) hanya mengisi kontak WhatsApp yang BARU dibuat |
+| `contact` | penerima — `{id}`, `{phone_number}` (WhatsApp), `{channel, external_id}` (Instagram/Messenger: pelanggan harus pernah menghubungi akun ini), atau `{email}` (kontak yang sudah ada; ke kotak masuk email alamat baru menjadi kontak baru — `{channel: "email", external_id}` sama dengan `{email}`). Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) hanya mengisi kontak WhatsApp / email yang BARU dibuat |
+| `channel_options` | opsional, per channel — email: `subject` (**wajib**), `cc`, `bcc`, `include_signature` (lihat [Email](#email)) |
 | `content` | dari builder `Content` |
 | `client_reference` | opsional: rujukan Anda (mis. nomor pesanan), ikut kembali di pesan & webhook |
 
@@ -103,13 +104,58 @@ apakah percakapan/kontak baru dibuat.
 Galat khas: `requires_template`, `endpoint_not_found`, `template_not_found`, `template_not_approved`,
 `template_variables_missing`, `invalid_phone_number`, `media_url_rejected` (URL privat/lokal),
 `invalid_contact_draft`, `awaiting_customer` (Instagram/Messenger: pelanggan belum menghubungi / jendela 24 jam tertutup),
-`identity_not_on_endpoint`, `contact_not_found` (mis. `email` tak dikenal).
+`identity_not_on_endpoint`, `contact_not_found` (mis. `email` tak dikenal ke titik kirim non-email),
+`channel_options_invalid` / `channel_options_unsupported`, `recipient_suppressed` / `recipient_address_invalid` (email).
 
 Instagram & Messenger:
 
 ```ts
 await client.messages.send({ endpoint_id: "17841400000000001", contact: { channel: "instagram", external_id: "9876543210" }, content: Content.text("Hai kak!") }, "ig-reply-0001");
 ```
+
+## Email
+
+Kotak masuk email tenant adalah titik kirim `channel: "email"` (`endpoint_id` = `mbx_…`, dari `endpoints.list()`).
+Setiap kiriman = **email baru** bersubjek (thread baru di percakapan pelanggan; balasan pelanggan masuk ke thread yang
+sama). Isi teks memakai Markdown sederhana (`**tebal**`, daftar, tautan) yang dirender menjadi HTML. Lampiran belum
+tersedia lewat API.
+
+```ts
+await client.messages.send({
+  endpoint_id: "mbx_66f1a2b3c4d5e6f708192a3b",
+  contact: { email: "purchasing@pt-sejahtera.co.id", name: "Bagian Pembelian PT Sejahtera" },
+  content: Content.text("Yth. Bapak/Ibu,\n\nBerikut penawaran **seragam 250 pcs**.\n\nSalam,\nToko Maju"),
+  channel_options: { subject: "Penawaran seragam 250 pcs", cc: ["manager@pt-sejahtera.co.id"] },
+  client_reference: "quote-2026-1031",
+}, "quote-2026-1031-email");
+```
+
+```php
+$client->messages->send([
+    'endpoint_id' => 'mbx_66f1a2b3c4d5e6f708192a3b',
+    'contact' => ['email' => 'purchasing@pt-sejahtera.co.id'],
+    'content' => Content::text('Penawaran terlampir.'),
+    'channel_options' => ['subject' => 'Penawaran seragam 250 pcs'],
+], 'quote-2026-1031-email');
+```
+
+```python
+client.messages.send({
+    "endpoint_id": "mbx_66f1a2b3c4d5e6f708192a3b",
+    "contact": {"email": "purchasing@pt-sejahtera.co.id"},
+    "content": Content.text("Penawaran terlampir."),
+    "channel_options": {"subject": "Penawaran seragam 250 pcs"},
+}, idempotency_key="quote-2026-1031-email")
+```
+
+- Tanpa `subject` / alamat Cc salah → `422 channel_options_invalid`; `error.fields[].field` menyebut opsinya
+  (`channel_options.subject`, `channel_options.cc`).
+- Alamat yang pernah ditolak permanen (bounce) atau menandai spam → `422 recipient_suppressed`.
+- `send_options(email=…)` untuk alamat baru: `contact` = `null`, kotak masuk email tetap ditawarkan.
+- `Message.email` (pesan channel email): `subject`, `thread_key`, `from`, `to`, `cc`, `sender_verified` (email
+  masuk: `false` = pengirim bisa dipalsukan — jangan memproses perubahan pesanan tanpa konfirmasi),
+  `auto_submitted`. Untuk channel lain `null`.
+- Bounce permanen → `message.status_updated` (`failed`, kode `email_bounced`) dan webhook `email.message.bounced`.
 
 ## Baca pesan
 

@@ -68,4 +68,17 @@ final class WebhookTest extends TestCase
         $this->expectExceptionMessage($message);
         Webhook::verify($body, $headers, $v['secret'], now: $now);
     }
+
+    public function testEmailMessageBouncedGoldenVector(): void
+    {
+        $doc = json_decode((string) file_get_contents(__DIR__ . '/../../../docs/vectors-v3.json'), true, 512, JSON_THROW_ON_ERROR);
+        $v = $doc['webhook'][1];
+        $headers = Webhook::signatureHeaders($v['id'], $v['timestamp'], $v['body'], $v['secret']);
+        self::assertSame($v['signature'], $headers['Plasgos-Webhook-Signature']);
+
+        $event = Webhook::verify($v['body'], $headers, $v['secret'], now: $v['timestamp']);
+        self::assertSame(EventType::EMAIL_MESSAGE_BOUNCED, $event['type']);
+        self::assertSame(['email', 'permanent', true, 'purchasing@pt-sejahtera.co.id'], [$event['data']['channel'], $event['data']['bounce_type'], $event['data']['suppressed'], $event['data']['recipients'][0]['address']]);
+        self::assertSame('email', \Plasgos\CrmSdk\Enum\Channel::Email->value);
+    }
 }

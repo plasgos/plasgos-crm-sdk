@@ -313,6 +313,7 @@ class PyEmitter {
     const lines = [];
     const required = cls.fields.filter((f) => f.required);
     const optional = cls.fields.filter((f) => !f.required);
+    if (cls.fields.some((f) => !isPyIdentifier(f.key))) return this.renderFunctional(cls, required, optional);
     const field = (f) => `${f.doc ? `    #: ${f.doc}\n` : ""}    ${f.key}: ${f.type}`;
     const bases = cls.bases.length ? cls.bases.join(", ") : "TypedDict";
     if (required.length && optional.length) {
@@ -328,7 +329,33 @@ class PyEmitter {
     }
     return lines.join("\n");
   }
+
+  /**
+   * Field bernama kata kunci Python (mis. `from` di `MessageEmail`) tak bisa ditulis di badan kelas → sintaks
+   * fungsional `TypedDict("Nama", {...})`. Tipe field ditulis sebagai string (forward reference): kelas yang dirujuk
+   * bisa didefinisikan sesudahnya. Kelas akhirnya tetap `class` (docstring) di atas bagian wajib/opsional.
+   */
+  renderFunctional(cls, required, optional) {
+    if (cls.bases.length) throw new Error(`${cls.name}: field kata kunci Python pada skema turunan belum didukung`);
+    const lines = [];
+    const part = (suffix, fields, total) => {
+      const name = `_${cls.name}${suffix}`;
+      lines.push(`${name} = TypedDict(`, `    ${JSON.stringify(name)},`, "    {");
+      for (const f of fields) {
+        if (f.doc) lines.push(`        #: ${f.doc}`);
+        lines.push(`        ${JSON.stringify(f.key)}: ${JSON.stringify(f.type)},`);
+      }
+      lines.push("    },", ...(total ? [] : ["    total=False,"]), ")", "", "");
+      return name;
+    };
+    const parts = [...(required.length ? [part("Required", required, true)] : []), ...(optional.length ? [part("Optional", optional, false)] : [])];
+    lines.push(`class ${cls.name}(${parts.length ? parts.join(", ") : "TypedDict"}):`);
+    lines.push(cls.doc ? `    """${cls.doc.replace(/"""/g, "'''")}"""` : "    pass");
+    return lines.join("\n");
+  }
 }
+const PY_KEYWORDS = new Set(["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"]);
+const isPyIdentifier = (key) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !PY_KEYWORDS.has(key);
 const py = (value) => (value === null ? "None" : typeof value === "boolean" ? (value ? "True" : "False") : JSON.stringify(value));
 
 function renderPy(ops) {

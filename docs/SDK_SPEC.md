@@ -334,7 +334,7 @@ Also expose:
 - event type constants: `message.received`, `message.status_updated`, `contact.created`,
   `contact.updated`, `lead.created`, `lead.stage_changed`, `deal.won`, `deal.lost`,
   `broadcast.completed`, `followup.enrollment.completed`, `followup.enrollment.stopped`,
-  `webchat.visitor.identified`, `webhook.test`.
+  `webchat.visitor.identified`, `email.message.bounced`, `webhook.test`.
 
 Receivers must drop event ids they have already processed, because deliveries can repeat.
 The golden vector is in [`vectors-v3.json`](vectors-v3.json) under `webhook[]`.

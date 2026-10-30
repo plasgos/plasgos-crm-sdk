@@ -67,3 +67,18 @@ def test_rejects_mismatched_id_and_non_event_body() -> None:
     not_event = Webhook.signature_headers(VECTOR["id"], NOW, "[]", VECTOR["secret"])
     with pytest.raises(WebhookVerificationError, match="not an event"):
         Webhook.verify("[]", not_event, VECTOR["secret"], now=NOW)
+
+
+EMAIL_BOUNCED = json.loads((Path(__file__).resolve().parents[3] / "docs" / "vectors-v3.json").read_text())["webhook"][1]
+
+
+def test_email_message_bounced_golden_vector() -> None:
+    """E7c: webhook ``email.message.bounced`` (bounce keras email keluar)."""
+    v = EMAIL_BOUNCED
+    signed = Webhook.signature_headers(v["id"], v["timestamp"], v["body"], v["secret"])
+    assert signed["Plasgos-Webhook-Signature"] == v["signature"]
+    event = Webhook.verify(v["body"], signed, v["secret"], now=v["timestamp"])
+    assert event["type"] == WebhookEventType.EMAIL_MESSAGE_BOUNCED
+    data = event["data"]
+    assert (data["channel"], data["bounce_type"], data["suppressed"], data["recipients"][0]["address"]) == ("email", "permanent", True, "purchasing@pt-sejahtera.co.id")
+

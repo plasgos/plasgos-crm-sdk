@@ -55,8 +55,8 @@ export type Me = {
 
 export type Scope = "account:read" | "channels:read" | "messages:read" | "messages:write" | "contacts:read" | "contacts:write" | "leads:read" | "leads:write" | "broadcasts:read" | "broadcasts:write" | "followups:read" | "followups:write" | "webhooks:manage";
 
-/** Daftar terbuka; channel baru bisa bertambah — perlakukan nilai yang belum dikenal sebagai channel lain, jangan gagal. `webchat` = widget chat di website tenant (identitas `external_id`: id pengunjung `vis_…` atau `uid:<widget_id>:<sub>` bila pengunjung login di website; berskop widget → sebut `endpoint_id`). */
-export type ChannelName = "whatsapp" | "instagram" | "messenger" | "webchat";
+/** Daftar terbuka; channel baru bisa bertambah — perlakukan nilai yang belum dikenal sebagai channel lain, jangan gagal. `webchat` = widget chat di website tenant (identitas `external_id`: id pengunjung `vis_…` atau `uid:<widget_id>:<sub>` bila pengunjung login di website; berskop widget → sebut `endpoint_id`). `email` = kotak masuk email tenant (E7c): `external_id` = alamat email (huruf kecil) — berlaku di kotak masuk mana pun (tidak berskop), sama dengan penanda `email` di `ContactRef`. */
+export type ChannelName = "whatsapp" | "instagram" | "messenger" | "webchat" | "email";
 
 /** `official` = WhatsApp Business Platform / Meta Graph; `unofficial` = WhatsApp Web (perangkat tersambung). */
 export type Transport = "official" | "unofficial";
@@ -174,11 +174,13 @@ export type Content = {
 
 export type SendMessageRequest = {
   endpoint_id: string;
-  /** Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). `email` = kontak yang sudah ada. Kontak BARU hanya dibuat untuk WhatsApp (dari `phone_number`), memakai field profil. */
+  /** Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). Email: `email` atau `channel: email` + `external_id` — ke kotak masuk email, alamat baru menjadi kontak baru; ke channel lain hanya kontak yang sudah ada. Kontak BARU dibuat untuk WhatsApp (dari `phone_number`, memakai field profil) dan email. */
   contact: ContactRef;
   content: Content | TemplateContent;
   /** Rujukan bebas dari klien (mis. id pesanan); dikembalikan di `Message.client_reference`. */
   client_reference?: string | null;
+  /** Opsi kirim per channel. Saat ini hanya email (`subject` wajib). */
+  channel_options?: EmailChannelOptions | null;
 };
 
 export type SendOptions = {
@@ -220,6 +222,7 @@ export type Message = {
   created_at: string;
   /** Waktu perubahan status terakhir yang tercatat. */
   timestamp: string | null;
+  email: MessageEmail;
 };
 
 /** Minimal salah satu dari phone_number atau email. */
@@ -443,7 +446,7 @@ export type Enrollment = {
   client_reference: string | null;
 };
 
-export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "webhook.test";
+export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "webhook.test";
 
 export type WebhookInput = {
   /** Wajib https dan alamat publik (IP privat, localhost, `::ffff:`, CGNAT, dan hasil DNS ke alamat privat ditolak). Diperiksa lagi saat kirim. */
@@ -473,7 +476,7 @@ export type WebhookEvent = {
   type: WebhookEventType;
   api_version: "v3";
   created_at: string;
-  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified). */
+  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced). */
   data: Record<string, unknown>;
 };
 
@@ -494,7 +497,7 @@ export type RejectedRecipient = {
   message: string;
 };
 
-export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified";
+export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced";
 
 /** Data event `deal.won` / `deal.lost` (v3.0 belum punya endpoint deal). */
 export type DealEvent = {
@@ -512,15 +515,16 @@ export type DealEvent = {
   occurred_at?: string | null;
 };
 
-/** SATU cara menyebut "siapa" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`. */
+/** SATU cara menyebut "siapa" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`. Channel `email`: `{ "channel": "email", "external_id": "<alamat>" }` sama dengan `{ "email": "<alamat>" }` — dicari di field email kontak lalu identitas email; ke kotak masuk email, alamat yang belum terdaftar dibuat menjadi kontak baru. */
 export type ContactRef = {
   /** Id kontak yang sudah ada (kontak gabungan diikuti ke tujuannya). */
   id?: string;
   /** Nomor WhatsApp, format bebas (`0812…`, `62812…`, `+62 812…`). */
   phone_number?: string;
   channel?: ChannelName;
-  /** Id pelanggan di channel (IGSID/PSID; untuk WhatsApp = nomor). Berpasangan dengan `channel`. */
+  /** Id pelanggan di channel (IGSID/PSID; WhatsApp = nomor; webchat = `vis_…`; email = alamat email). Berpasangan dengan `channel`. */
   external_id?: string;
+  /** Alamat email. Kirim pesan: kontak yang sudah ada (field email / identitas email); ke kotak masuk email, alamat yang belum terdaftar menjadi kontak baru. Lead & followup: dicari, dibuat bila belum ada. */
   email?: string;
   name?: string | null;
   company_name?: string | null;
@@ -546,6 +550,57 @@ export type WebchatVisitorIdentified = {
   /** Domain email pengunjung (mis. `perusahaan.co.id`) untuk segmentasi B2B; alamat lengkap tak dikirim. */
   email_domain?: string | null;
   identified_at: string;
+};
+
+/** Opsi kirim channel email (E7c). Setiap `POST /messages` ke kotak masuk email = **email baru** dengan subjek ini (thread baru di percakapan pelanggan; balasan pelanggan masuk ke thread yang sama). Aturan rinci diperiksa channel email → `422 channel_options_invalid` dengan `fields` (`channel_options.<field>`). Lampiran email belum tersedia lewat API. Channel lain menolak opsi apa pun (`422 channel_options_unsupported`). */
+export type EmailChannelOptions = {
+  /** WAJIB untuk kotak masuk email. Satu baris. */
+  subject?: string;
+  /** Penerima Cc (maks. 20, tanpa ganda). */
+  cc?: Array<string>;
+  /** Penerima Bcc (maks. 20) — tak terlihat penerima lain. */
+  bcc?: Array<string>;
+  /** `false` = tanpa tanda tangan bawaan kotak masuk. */
+  include_signature?: boolean;
+};
+
+/** Ringkasan email untuk pesan channel `email` (E7c); `null` untuk channel lain. Isi email ada di `content.text.body` (teks bersih, kutipan balasan sudah dipotong). */
+export type MessageEmail = {
+  subject: string | null;
+  /** Kelompok email per subjek di dalam percakapan (`thr_…`). */
+  thread_key: string | null;
+  from: EmailParty | null;
+  to: Array<EmailParty>;
+  cc: Array<EmailParty>;
+  /** Email MASUK: `true` = pengirim terverifikasi (DMARC lolos, atau tanpa DMARC & DKIM/SPF lolos); `false` = alamat pengirim bisa dipalsukan — jangan memproses perubahan pesanan/data pribadi tanpa konfirmasi. `null` untuk email keluar. */
+  sender_verified: boolean | null;
+  /** Email otomatis (balasan otomatis, cuti, milis). */
+  auto_submitted: boolean;
+} | null;
+
+export type EmailParty = {
+  address: string;
+  name: string | null;
+};
+
+/** Data event `email.message.bounced` (E7c): email keluar ditolak PERMANEN oleh server penerima (alamat tidak ada / domain mati). Pesannya sudah `status: failed` (`GET /messages/{message_id}`), dan alamat yang ditolak masuk daftar blokir — kiriman berikutnya ke alamat itu dijawab `422 recipient_suppressed`. Perbaiki alamat kontak sebelum mengirim lagi. */
+export type EmailMessageBounced = {
+  /** Id pesan (sama dengan `Message.id`). */
+  message_id: string;
+  conversation_id: string;
+  contact_id: string | null;
+  /** Id kotak masuk email pengirim (`mbx_…`). */
+  endpoint_id: string;
+  channel: "email";
+  bounce_type: "permanent";
+  recipients: Array<{
+    address: string;
+    /** Alasan dari server penerima (mis. `550 5.1.1 user unknown`). */
+    detail: string | null;
+  }>;
+  /** Alamat sudah masuk daftar blokir. */
+  suppressed: true;
+  occurred_at: string | null;
 };
 
 /** Query, body, `data` dan `meta` respons sukses per operasi (operationId OpenAPI). */
@@ -617,7 +672,7 @@ export interface Operations {
       phone_number?: string;
       channel?: ChannelName;
       external_id?: string;
-      /** Kontak yang sudah ada dengan email ini (tak ada → `contact: null`, `options: []`). */
+      /** Kontak dengan email ini (field email / identitas email). Belum terdaftar → `contact: null`, dan kotak masuk email tetap ditawarkan (email baru ke alamat itu membuat kontak). */
       email?: string;
       /** Akun tempat identitas Instagram/Messenger dikenal (bersama `channel` + `external_id`). */
       endpoint_id?: string;

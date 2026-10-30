@@ -56,7 +56,7 @@ namespace Plasgos\CrmSdk\Types;
  *   },
  * }
  * @phpstan-type Scope 'account:read'|'channels:read'|'messages:read'|'messages:write'|'contacts:read'|'contacts:write'|'leads:read'|'leads:write'|'broadcasts:read'|'broadcasts:write'|'followups:read'|'followups:write'|'webhooks:manage'
- * @phpstan-type ChannelName 'whatsapp'|'instagram'|'messenger'|'webchat'
+ * @phpstan-type ChannelName 'whatsapp'|'instagram'|'messenger'|'webchat'|'email'
  * @phpstan-type Transport 'official'|'unofficial'
  * @phpstan-type Channel array{
  *   name: ChannelName,
@@ -145,6 +145,7 @@ namespace Plasgos\CrmSdk\Types;
  *   contact: ContactRef,
  *   content: Content|\Plasgos\CrmSdk\TemplateContent,
  *   client_reference?: string|null,
+ *   channel_options?: EmailChannelOptions|null,
  * }
  * @phpstan-type SendOptions array{
  *   contact: null|array{
@@ -178,6 +179,7 @@ namespace Plasgos\CrmSdk\Types;
  *   client_reference: string|null,
  *   created_at: string,
  *   timestamp: string|null,
+ *   email: MessageEmail,
  * }
  * @phpstan-type ContactInput array{
  *   name?: string|null,
@@ -362,7 +364,7 @@ namespace Plasgos\CrmSdk\Types;
  *   stop_reason: string|null,
  *   client_reference: string|null,
  * }
- * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'webhook.test'
+ * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'webhook.test'
  * @phpstan-type WebhookInput array{
  *   url: string,
  *   events: list<WebhookSubscribableEvent>,
@@ -403,7 +405,7 @@ namespace Plasgos\CrmSdk\Types;
  *   code: string,
  *   message: string,
  * }
- * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'
+ * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'
  * @phpstan-type DealEvent array{
  *   id?: string,
  *   title?: string|null,
@@ -441,6 +443,39 @@ namespace Plasgos\CrmSdk\Types;
  *   external_user_id?: string|null,
  *   email_domain?: string|null,
  *   identified_at: string,
+ * }
+ * @phpstan-type EmailChannelOptions array{
+ *   subject?: string,
+ *   cc?: list<string>,
+ *   bcc?: list<string>,
+ *   include_signature?: bool,
+ * }
+ * @phpstan-type MessageEmail array{
+ *   subject: string|null,
+ *   thread_key: string|null,
+ *   from: EmailParty|null,
+ *   to: list<EmailParty>,
+ *   cc: list<EmailParty>,
+ *   sender_verified: bool|null,
+ *   auto_submitted: bool,
+ * }|null
+ * @phpstan-type EmailParty array{
+ *   address: string,
+ *   name: string|null,
+ * }
+ * @phpstan-type EmailMessageBounced array{
+ *   message_id: string,
+ *   conversation_id: string,
+ *   contact_id: string|null,
+ *   endpoint_id: string,
+ *   channel: 'email',
+ *   bounce_type: 'permanent',
+ *   recipients: list<array{
+ *     address: string,
+ *     detail: string|null,
+ *   }>,
+ *   suppressed: true,
+ *   occurred_at: string|null,
  * }
  * @phpstan-type GetMeQuery array<string, never>
  * @phpstan-type GetMeData Me

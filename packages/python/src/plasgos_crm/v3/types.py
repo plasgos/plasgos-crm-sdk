@@ -223,7 +223,7 @@ class ContentTemplate(TypedDict):
 
 class _SendMessageRequestRequired(TypedDict):
     endpoint_id: str
-    #: Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). `email` = kontak yang sudah ada. Kontak BARU hanya dibuat untuk WhatsApp (dari `phone_number`), memakai field profil.
+    #: Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). Email: `email` atau `channel: email` + `external_id` — ke kotak masuk email, alamat baru menjadi kontak baru; ke channel lain hanya kontak yang sudah ada. Kontak BARU dibuat untuk WhatsApp (dari `phone_number`, memakai field profil) dan email.
     contact: ContactRef
     content: Union[Content, TemplateContent]
 
@@ -231,6 +231,8 @@ class _SendMessageRequestRequired(TypedDict):
 class SendMessageRequest(_SendMessageRequestRequired, total=False):
     #: Rujukan bebas dari klien (mis. id pesanan); dikembalikan di `Message.client_reference`.
     client_reference: Optional[str]
+    #: Opsi kirim per channel. Saat ini hanya email (`subject` wajib).
+    channel_options: Optional[EmailChannelOptions]
 
 
 class SendOptionsContactId(TypedDict):
@@ -278,6 +280,7 @@ class Message(TypedDict):
     created_at: str
     #: Waktu perubahan status terakhir yang tercatat.
     timestamp: Optional[str]
+    email: MessageEmail
 
 
 class ContactInput(TypedDict, total=False):
@@ -591,7 +594,7 @@ class WebhookEvent(TypedDict):
     type: WebhookEventType
     api_version: Literal["v3"]
     created_at: str
-    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified).
+    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced).
     data: Dict[str, Any]
 
 
@@ -630,15 +633,16 @@ class DealEvent(TypedDict, total=False):
 
 
 class ContactRef(TypedDict, total=False):
-    """SATU cara menyebut "siapa" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`."""
+    """SATU cara menyebut "siapa" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`. Channel `email`: `{ "channel": "email", "external_id": "<alamat>" }` sama dengan `{ "email": "<alamat>" }` — dicari di field email kontak lalu identitas email; ke kotak masuk email, alamat yang belum terdaftar dibuat menjadi kontak baru."""
 
     #: Id kontak yang sudah ada (kontak gabungan diikuti ke tujuannya).
     id: str
     #: Nomor WhatsApp, format bebas (`0812…`, `62812…`, `+62 812…`).
     phone_number: str
     channel: ChannelName
-    #: Id pelanggan di channel (IGSID/PSID; untuk WhatsApp = nomor). Berpasangan dengan `channel`.
+    #: Id pelanggan di channel (IGSID/PSID; WhatsApp = nomor; webchat = `vis_…`; email = alamat email). Berpasangan dengan `channel`.
     external_id: str
+    #: Alamat email. Kirim pesan: kontak yang sudah ada (field email / identitas email); ke kotak masuk email, alamat yang belum terdaftar menjadi kontak baru. Lead & followup: dicari, dibuat bila belum ada.
     email: str
     name: Optional[str]
     company_name: Optional[str]
@@ -668,6 +672,68 @@ class WebchatVisitorIdentified(_WebchatVisitorIdentifiedRequired, total=False):
     external_user_id: Optional[str]
     #: Domain email pengunjung (mis. `perusahaan.co.id`) untuk segmentasi B2B; alamat lengkap tak dikirim.
     email_domain: Optional[str]
+
+
+class EmailChannelOptions(TypedDict, total=False):
+    """Opsi kirim channel email (E7c). Setiap `POST /messages` ke kotak masuk email = **email baru** dengan subjek ini (thread baru di percakapan pelanggan; balasan pelanggan masuk ke thread yang sama). Aturan rinci diperiksa channel email → `422 channel_options_invalid` dengan `fields` (`channel_options.<field>`). Lampiran email belum tersedia lewat API. Channel lain menolak opsi apa pun (`422 channel_options_unsupported`)."""
+
+    #: WAJIB untuk kotak masuk email. Satu baris.
+    subject: str
+    #: Penerima Cc (maks. 20, tanpa ganda).
+    cc: List[str]
+    #: Penerima Bcc (maks. 20) — tak terlihat penerima lain.
+    bcc: List[str]
+    #: `false` = tanpa tanda tangan bawaan kotak masuk.
+    include_signature: bool
+
+
+_MessageEmailRequired = TypedDict(
+    "_MessageEmailRequired",
+    {
+        "subject": "Optional[str]",
+        #: Kelompok email per subjek di dalam percakapan (`thr_…`).
+        "thread_key": "Optional[str]",
+        "from": "Optional[EmailParty]",
+        "to": "List[EmailParty]",
+        "cc": "List[EmailParty]",
+        #: Email MASUK: `true` = pengirim terverifikasi (DMARC lolos, atau tanpa DMARC & DKIM/SPF lolos); `false` = alamat pengirim bisa dipalsukan — jangan memproses perubahan pesanan/data pribadi tanpa konfirmasi. `null` untuk email keluar.
+        "sender_verified": "Optional[bool]",
+        #: Email otomatis (balasan otomatis, cuti, milis).
+        "auto_submitted": "bool",
+    },
+)
+
+
+class MessageEmail(_MessageEmailRequired):
+    """Ringkasan email untuk pesan channel `email` (E7c); `null` untuk channel lain. Isi email ada di `content.text.body` (teks bersih, kutipan balasan sudah dipotong)."""
+
+
+class EmailParty(TypedDict):
+    address: str
+    name: Optional[str]
+
+
+class EmailMessageBouncedRecipientsItem(TypedDict):
+    address: str
+    #: Alasan dari server penerima (mis. `550 5.1.1 user unknown`).
+    detail: Optional[str]
+
+
+class EmailMessageBounced(TypedDict):
+    """Data event `email.message.bounced` (E7c): email keluar ditolak PERMANEN oleh server penerima (alamat tidak ada / domain mati). Pesannya sudah `status: failed` (`GET /messages/{message_id}`), dan alamat yang ditolak masuk daftar blokir — kiriman berikutnya ke alamat itu dijawab `422 recipient_suppressed`. Perbaiki alamat kontak sebelum mengirim lagi."""
+
+    #: Id pesan (sama dengan `Message.id`).
+    message_id: str
+    conversation_id: str
+    contact_id: Optional[str]
+    #: Id kotak masuk email pengirim (`mbx_…`).
+    endpoint_id: str
+    channel: Literal["email"]
+    bounce_type: Literal["permanent"]
+    recipients: List[EmailMessageBouncedRecipientsItem]
+    #: Alamat sudah masuk daftar blokir.
+    suppressed: Literal[True]
+    occurred_at: Optional[str]
 
 
 class GetMeMeta(Meta):
@@ -733,7 +799,7 @@ class GetMessageSendOptionsQuery(TypedDict, total=False):
     phone_number: str
     channel: ChannelName
     external_id: str
-    #: Kontak yang sudah ada dengan email ini (tak ada → `contact: null`, `options: []`).
+    #: Kontak dengan email ini (field email / identitas email). Belum terdaftar → `contact: null`, dan kotak masuk email tetap ditawarkan (email baru ke alamat itu membuat kontak).
     email: str
     #: Akun tempat identitas Instagram/Messenger dikenal (bersama `channel` + `external_id`).
     endpoint_id: str
@@ -1035,16 +1101,17 @@ class RotateWebhookSecretMeta(Meta):
 
 
 Scope = Literal["account:read", "channels:read", "messages:read", "messages:write", "contacts:read", "contacts:write", "leads:read", "leads:write", "broadcasts:read", "broadcasts:write", "followups:read", "followups:write", "webhooks:manage"]
-ChannelName = Literal["whatsapp", "instagram", "messenger", "webchat"]
+ChannelName = Literal["whatsapp", "instagram", "messenger", "webchat", "email"]
 Transport = Literal["official", "unofficial"]
 ContentType = Literal["text", "image", "video", "audio", "document", "template"]
 MessageStatus = Literal["pending", "sent", "delivered", "read", "failed"]
 Content = Union[ContentText, ContentMedia, ContentTemplate]
 BroadcastStatus = Literal["scheduled", "processing", "paused", "completed", "cancelled", "failed"]
 EnrollmentStatus = Literal["active", "completed", "stopped"]
-WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "webhook.test"]
+WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "webhook.test"]
 BroadcastRecipientStatus = Literal["pending", "sent", "delivered", "read", "failed", "cancelled"]
-WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified"]
+WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced"]
+MessageEmail = Optional[MessageEmail]
 GetMeData = Me
 ListChannelsData = List[Channel]
 ListEndpointsData = List[Endpoint]

@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [2.1.0] - 2026-10-27
 
+### API contract additions (email)
+- Channel `email` (tenant email inboxes, `endpoint_id` `mbx_…`) in `ChannelName`: `{channel: "email", external_id: "<address>"}` is the same as `{email: "<address>"}` (not endpoint-scoped). Sending to an email inbox creates a new contact for an unknown address.
+- `channel_options` on `messages.send`: `subject` (required for email — every send is a NEW email/thread), `cc`, `bcc`, `include_signature` (type `EmailChannelOptions`). Rule violations → `422 channel_options_invalid` with `fields` `channel_options.<field>`; suppressed address → `422 recipient_suppressed`. New error codes in the catalog: `channel_options_invalid`, `channel_options_unsupported`, `recipient_address_invalid`, `recipient_suppressed`.
+- `Message.email` (`MessageEmail`: subject, thread_key, from, to, cc, sender_verified, auto_submitted) — `null` for other channels.
+- Webhook event `email.message.bounced` (`WebhookEventType.EMAIL_MESSAGE_BOUNCED`), data `EmailMessageBounced`; golden vector `webhook[1]` in `docs/vectors-v3.json` (and a signed email send in `request[]`).
+- Generated `types.py`: TypedDicts with a Python keyword field (`MessageEmail.from`) use the functional `TypedDict("…", {…})` form (generator fix).
+
 ### Added (webchat)
 - `Webchat.sign_identity(secret, identity, *, widget_id=None, ttl=3600)`: identity token (JWT HS256) for the website chat widget — the signed-in customer becomes a `verified` visitor. Claims in a fixed order so tokens are byte-identical across the three SDKs; golden vectors `webchat_identity[]` in `docs/vectors-v3.json`, cross-checked against the server verifier. `ttl` 1–86400 s (default 3600), random UUID `jti` (single use per visitor), optional `wid` binding. Optional `email_verified` (only `true`, only with `email`): the server links the visitor to an existing CRM contact by email only when the website itself verified the address.
 

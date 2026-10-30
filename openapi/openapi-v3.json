@@ -612,7 +612,7 @@
               "type": "string",
               "format": "email"
             },
-            "description": "Kontak yang sudah ada dengan email ini (tak ada → `contact: null`, `options: []`)."
+            "description": "Kontak dengan email ini (field email / identitas email). Belum terdaftar → `contact: null`, dan kotak masuk email tetap ditawarkan (email baru ke alamat itu membuat kontak)."
           },
           {
             "name": "endpoint_id",
@@ -687,7 +687,7 @@
         ],
         "operationId": "sendMessage",
         "summary": "Kirim satu pesan ke satu penerima (omnichannel)",
-        "description": "Memakai ulang percakapan yang ada dengan penerima itu di titik kirim yang sama.\nDijawab **202**; status akhir lewat `GET /messages/{id}` atau webhook `message.status_updated`.\nPesan yang tersimpan tetapi ditolak penyedia tetap 202 dengan `data.status = failed` dan `data.error`.\n\nPenerima disebut dengan objek `contact` (lihat skema `ContactRef`): `id`, `phone_number`, `channel` + `external_id`, atau `email`; field profil hanya mengisi kontak WhatsApp yang BARU dibuat.",
+        "description": "Memakai ulang percakapan yang ada dengan penerima itu di titik kirim yang sama.\nDijawab **202**; status akhir lewat `GET /messages/{id}` atau webhook `message.status_updated`.\nPesan yang tersimpan tetapi ditolak penyedia tetap 202 dengan `data.status = failed` dan `data.error`.\n\nPenerima disebut dengan objek `contact` (lihat skema `ContactRef`): `id`, `phone_number`, `channel` + `external_id`, atau `email`; field profil hanya mengisi kontak WhatsApp yang BARU dibuat.\n\nEmail (E7c): `endpoint_id` = id kotak masuk email (`mbx_…`, dari `GET /endpoints`), `content` teks (Markdown sederhana dirender menjadi HTML), `channel_options.subject` wajib — setiap kiriman = email baru bersubjek. Status akhir `delivered` / `failed` (`email_bounced`) lewat `message.status_updated`; bounce permanen juga dikirim sebagai `email.message.bounced`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -765,6 +765,29 @@
                         "caption": "Promo minggu ini"
                       }
                     }
+                  }
+                },
+                "email_new": {
+                  "summary": "Email baru dari kotak masuk email (alamat baru → kontak baru)",
+                  "value": {
+                    "endpoint_id": "mbx_66f1a2b3c4d5e6f708192a3b",
+                    "contact": {
+                      "email": "purchasing@pt-sejahtera.co.id",
+                      "name": "Bagian Pembelian PT Sejahtera"
+                    },
+                    "content": {
+                      "type": "text",
+                      "text": {
+                        "body": "Yth. Bapak/Ibu,\n\nTerlampir penawaran **seragam 250 pcs** sesuai permintaan.\n\nSalam,\nToko Maju"
+                      }
+                    },
+                    "channel_options": {
+                      "subject": "Penawaran seragam 250 pcs",
+                      "cc": [
+                        "manager@pt-sejahtera.co.id"
+                      ]
+                    },
+                    "client_reference": "quote-2026-1031"
                   }
                 }
               }
@@ -857,6 +880,7 @@
                     "status": "pending",
                     "error": null,
                     "client_reference": "wc_order_1234_processing",
+                    "email": null,
                     "created_at": "2026-10-09T03:15:00.000Z",
                     "timestamp": "2026-10-09T03:15:00.000Z"
                   },
@@ -3442,7 +3466,7 @@
     "event": {
       "post": {
         "summary": "Event yang dikirim Plasgos CRM ke URL langganan",
-        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n",
+        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`), EmailMessageBounced (`email.message.bounced`). Email MASUK dikirim sebagai `message.received` (`channel: email`, objek `email` berisi subjek & pengirim). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n",
         "parameters": [
           {
             "name": "Plasgos-Webhook-Id",
@@ -3498,6 +3522,7 @@
                   "status": "delivered",
                   "error": null,
                   "client_reference": null,
+                  "email": null,
                   "created_at": "2026-10-09T03:15:00.000Z",
                   "timestamp": "2026-10-09T03:15:00.000Z"
                 }
@@ -4173,12 +4198,13 @@
       },
       "ChannelName": {
         "type": "string",
-        "description": "Daftar terbuka; channel baru bisa bertambah — perlakukan nilai yang belum dikenal sebagai channel lain, jangan gagal. `webchat` = widget chat di website tenant (identitas `external_id`: id pengunjung `vis_…` atau `uid:<widget_id>:<sub>` bila pengunjung login di website; berskop widget → sebut `endpoint_id`).",
+        "description": "Daftar terbuka; channel baru bisa bertambah — perlakukan nilai yang belum dikenal sebagai channel lain, jangan gagal. `webchat` = widget chat di website tenant (identitas `external_id`: id pengunjung `vis_…` atau `uid:<widget_id>:<sub>` bila pengunjung login di website; berskop widget → sebut `endpoint_id`). `email` = kotak masuk email tenant (E7c): `external_id` = alamat email (huruf kecil) — berlaku di kotak masuk mana pun (tidak berskop), sama dengan penanda `email` di `ContactRef`.",
         "enum": [
           "whatsapp",
           "instagram",
           "messenger",
-          "webchat"
+          "webchat",
+          "email"
         ]
       },
       "Transport": {
@@ -4688,7 +4714,7 @@
           },
           "contact": {
             "$ref": "#/components/schemas/ContactRef",
-            "description": "Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). `email` = kontak yang sudah ada. Kontak BARU hanya dibuat untuk WhatsApp (dari `phone_number`), memakai field profil."
+            "description": "Penerima. Instagram/Messenger: `channel` + `external_id` (pelanggan harus pernah menghubungi akun ini). Email: `email` atau `channel: email` + `external_id` — ke kotak masuk email, alamat baru menjadi kontak baru; ke channel lain hanya kontak yang sudah ada. Kontak BARU dibuat untuk WhatsApp (dari `phone_number`, memakai field profil) dan email."
           },
           "content": {
             "$ref": "#/components/schemas/Content"
@@ -4700,6 +4726,17 @@
             ],
             "maxLength": 120,
             "description": "Rujukan bebas dari klien (mis. id pesanan); dikembalikan di `Message.client_reference`."
+          },
+          "channel_options": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailChannelOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opsi kirim per channel. Saat ini hanya email (`subject` wajib)."
           }
         },
         "additionalProperties": false
@@ -4818,6 +4855,7 @@
           "status",
           "error",
           "client_reference",
+          "email",
           "created_at",
           "timestamp"
         ],
@@ -4892,6 +4930,9 @@
             ],
             "format": "date-time",
             "description": "Waktu perubahan status terakhir yang tercatat."
+          },
+          "email": {
+            "$ref": "#/components/schemas/MessageEmail"
           }
         }
       },
@@ -5996,6 +6037,7 @@
           "followup.enrollment.completed",
           "followup.enrollment.stopped",
           "webchat.visitor.identified",
+          "email.message.bounced",
           "webhook.test"
         ]
       },
@@ -6125,7 +6167,7 @@
             "format": "date-time"
           },
           "data": {
-            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified).",
+            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced).",
             "type": "object"
           }
         }
@@ -6229,7 +6271,8 @@
           "broadcast.completed",
           "followup.enrollment.completed",
           "followup.enrollment.stopped",
-          "webchat.visitor.identified"
+          "webchat.visitor.identified",
+          "email.message.bounced"
         ]
       },
       "DealEvent": {
@@ -6303,7 +6346,7 @@
       },
       "ContactRef": {
         "type": "object",
-        "description": "SATU cara menyebut \"siapa\" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`.",
+        "description": "SATU cara menyebut \"siapa\" di seluruh API v3 (pesan, lead, followup). Penanda utama: `id` (kontak yang sudah ada; tak boleh digabung field lain), atau `phone_number`, atau `channel` + `external_id`, atau `email` — bila beberapa diisi, dipilih berurutan `phone_number` → `channel`/`external_id` → `email`. Field profil (`name`, `email`, `company_name`, `tags`, `lifecycle_stage`, `locale`, `timezone`) HANYA mengisi kontak yang BARU dibuat; kontak yang sudah ada tidak diubah (pakai `POST /contacts/upsert`). Kueri `GET /messages/send-options` & `GET /contacts/lookup` memakai kunci yang sama secara datar (`contact_id` untuk `id`). Bentuk salah → `422 validation_failed` dengan `fields`. Channel `email`: `{ \"channel\": \"email\", \"external_id\": \"<alamat>\" }` sama dengan `{ \"email\": \"<alamat>\" }` — dicari di field email kontak lalu identitas email; ke kotak masuk email, alamat yang belum terdaftar dibuat menjadi kontak baru.",
         "properties": {
           "id": {
             "type": "string",
@@ -6318,11 +6361,12 @@
           },
           "external_id": {
             "type": "string",
-            "description": "Id pelanggan di channel (IGSID/PSID; untuk WhatsApp = nomor). Berpasangan dengan `channel`."
+            "description": "Id pelanggan di channel (IGSID/PSID; WhatsApp = nomor; webchat = `vis_…`; email = alamat email). Berpasangan dengan `channel`."
           },
           "email": {
             "type": "string",
-            "format": "email"
+            "format": "email",
+            "description": "Alamat email. Kirim pesan: kontak yang sudah ada (field email / identitas email); ke kotak masuk email, alamat yang belum terdaftar menjadi kontak baru. Lead & followup: dicari, dibuat bila belum ada."
           },
           "name": {
             "type": [
@@ -6454,6 +6498,203 @@
             "format": "date-time"
           }
         }
+      },
+      "EmailChannelOptions": {
+        "type": "object",
+        "description": "Opsi kirim channel email (E7c). Setiap `POST /messages` ke kotak masuk email = **email baru** dengan subjek ini (thread baru di percakapan pelanggan; balasan pelanggan masuk ke thread yang sama). Aturan rinci diperiksa channel email → `422 channel_options_invalid` dengan `fields` (`channel_options.<field>`). Lampiran email belum tersedia lewat API. Channel lain menolak opsi apa pun (`422 channel_options_unsupported`).",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "WAJIB untuk kotak masuk email. Satu baris."
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "maxItems": 20,
+            "description": "Penerima Cc (maks. 20, tanpa ganda)."
+          },
+          "bcc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "maxItems": 20,
+            "description": "Penerima Bcc (maks. 20) — tak terlihat penerima lain."
+          },
+          "include_signature": {
+            "type": "boolean",
+            "default": true,
+            "description": "`false` = tanpa tanda tangan bawaan kotak masuk."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MessageEmail": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Ringkasan email untuk pesan channel `email` (E7c); `null` untuk channel lain. Isi email ada di `content.text.body` (teks bersih, kutipan balasan sudah dipotong).",
+        "required": [
+          "subject",
+          "thread_key",
+          "from",
+          "to",
+          "cc",
+          "sender_verified",
+          "auto_submitted"
+        ],
+        "properties": {
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kelompok email per subjek di dalam percakapan (`thr_…`)."
+          },
+          "from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailParty"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailParty"
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailParty"
+            }
+          },
+          "sender_verified": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Email MASUK: `true` = pengirim terverifikasi (DMARC lolos, atau tanpa DMARC & DKIM/SPF lolos); `false` = alamat pengirim bisa dipalsukan — jangan memproses perubahan pesanan/data pribadi tanpa konfirmasi. `null` untuk email keluar."
+          },
+          "auto_submitted": {
+            "type": "boolean",
+            "description": "Email otomatis (balasan otomatis, cuti, milis)."
+          }
+        }
+      },
+      "EmailParty": {
+        "type": "object",
+        "required": [
+          "address",
+          "name"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EmailMessageBounced": {
+        "type": "object",
+        "description": "Data event `email.message.bounced` (E7c): email keluar ditolak PERMANEN oleh server penerima (alamat tidak ada / domain mati). Pesannya sudah `status: failed` (`GET /messages/{message_id}`), dan alamat yang ditolak masuk daftar blokir — kiriman berikutnya ke alamat itu dijawab `422 recipient_suppressed`. Perbaiki alamat kontak sebelum mengirim lagi.",
+        "required": [
+          "message_id",
+          "conversation_id",
+          "contact_id",
+          "endpoint_id",
+          "channel",
+          "bounce_type",
+          "recipients",
+          "suppressed",
+          "occurred_at"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "Id pesan (sama dengan `Message.id`)."
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint_id": {
+            "type": "string",
+            "description": "Id kotak masuk email pengirim (`mbx_…`)."
+          },
+          "channel": {
+            "type": "string",
+            "const": "email"
+          },
+          "bounce_type": {
+            "type": "string",
+            "const": "permanent"
+          },
+          "recipients": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "address",
+                "detail"
+              ],
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "format": "email"
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Alasan dari server penerima (mis. `550 5.1.1 user unknown`)."
+                }
+              }
+            }
+          },
+          "suppressed": {
+            "type": "boolean",
+            "const": true,
+            "description": "Alamat sudah masuk daftar blokir."
+          },
+          "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       }
     },
     "x-error-codes": {
@@ -6500,6 +6741,14 @@
       "channel_not_connected": {
         "status": 409,
         "description": "Titik kirim belum siap / terputus"
+      },
+      "channel_options_invalid": {
+        "status": 422,
+        "description": "Opsi khusus channel salah / kurang (mis. email baru tanpa subjek) — rincian per kolom di details.fields"
+      },
+      "channel_options_unsupported": {
+        "status": 422,
+        "description": "Channel ini tidak menerima opsi pengiriman tambahan (channel_options)"
       },
       "channel_provider_error": {
         "status": 502,
@@ -6657,9 +6906,17 @@
         "status": 429,
         "description": "Batas per menit (pulih sendiri; `Retry-After`)"
       },
+      "recipient_address_invalid": {
+        "status": 422,
+        "description": "Alamat penerima tidak valid (email)"
+      },
       "recipient_invalid": {
         "status": 422,
         "description": "Jenis isi tak didukung channel / isi tak sah"
+      },
+      "recipient_suppressed": {
+        "status": 422,
+        "description": "Alamat penerima diblokir — pernah ditolak permanen atau menandai pesan sebagai spam (email)"
       },
       "recipient_unknown": {
         "status": 422,

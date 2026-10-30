@@ -12,4 +12,6 @@ enum Channel: string
     case Messenger = 'messenger';
     /** Widget chat di website tenant (identitas berskop widget — sebut `endpoint_id`). */
     case Webchat = 'webchat';
+    /** Kotak masuk email tenant (identitas = alamat email, tidak berskop — sama dengan `contact.email`). */
+    case Email = 'email';
 }

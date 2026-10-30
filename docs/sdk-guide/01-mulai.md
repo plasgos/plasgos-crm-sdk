@@ -94,7 +94,7 @@ sent = client.messages.send(
 | Konsep | Arti |
 |---|---|
 | **Titik kirim (endpoint)** | Satu nomor WhatsApp (resmi/tidak resmi), satu akun Instagram, atau satu halaman Messenger milik tenant. Id-nya dari `endpoints.list()`. |
-| **Kontak (`contact`)** | SATU objek untuk menyebut "siapa" di pesan, lead, dan followup: `{id}`, `{phone_number}`, `{channel, external_id}` (Instagram/Messenger), atau `{email}`. Field profil (`name`, `email`, `tags`, …) hanya mengisi kontak yang BARU dibuat. Kueri (`send-options`, `lookup`) memakai kunci yang sama. |
+| **Kontak (`contact`)** | SATU objek untuk menyebut "siapa" di pesan, lead, dan followup: `{id}`, `{phone_number}`, `{channel, external_id}` (Instagram/Messenger/webchat/email), atau `{email}`. Field profil (`name`, `email`, `tags`, …) hanya mengisi kontak yang BARU dibuat. Kueri (`send-options`, `lookup`) memakai kunci yang sama. |
 | **Isi (content)** | `text`, media (`image`/`video`/`audio`/`document`), atau `template` WhatsApp — bentuk yang sama dengan inbox CRM. Gunakan builder `Content`. |
 | **Idempotency-Key** | Setiap `POST` membawanya (dibuat otomatis bila tak diberikan) dan dipakai ulang saat coba ulang, jadi tak ada kiriman ganda. Beri kunci bermakna per maksud, mis. `wc-1234-processing`. |
 | **Format kabel** | Isi permintaan & `data` respons apa adanya dari API (`snake_case`); skemanya ada di OpenAPI. |

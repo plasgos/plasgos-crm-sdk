@@ -30,6 +30,16 @@
       "body": "{\"endpoint_id\":\"6281100000001\",\"recipient\":{\"phone_number\":\"081234567890\"},\"content\":{\"type\":\"text\",\"text\":{\"body\":\"Halo 👋 — pesanan/1234\",\"preview_url\":false}}}",
       "string_to_sign": "1735689600\nPOST\n/api/v3/messages\n5aaf31cabd5c7c5175f5a8cea9229df87970b1868ef1d5a62762cdb6a3d3e02c",
       "signature": "v1=9fc8d9efd0493933e2f620e63be512dfc09a3695f48fdc0a309df525fca47958"
+    },
+    {
+      "api_key": "ak_live_123",
+      "secret_key": "sk_live_abc",
+      "timestamp": 1735689600,
+      "method": "POST",
+      "request_target": "/api/v3/messages",
+      "body": "{\"endpoint_id\":\"mbx_66f1a2b3c4d5e6f708192a3b\",\"contact\":{\"email\":\"purchasing@pt-sejahtera.co.id\"},\"content\":{\"type\":\"text\",\"text\":{\"body\":\"Yth. Bapak/Ibu — penawaran **seragam 250 pcs** terlampir.\"}},\"channel_options\":{\"subject\":\"Penawaran seragam 250 pcs\",\"cc\":[\"manager@pt-sejahtera.co.id\"]}}",
+      "string_to_sign": "1735689600\nPOST\n/api/v3/messages\nf8ca712fc247b0b19a00d02ff5920a662e34cfd5a234ab15c1b053c147601f8f",
+      "signature": "v1=6182c20d4c5ae86a8408d095b819c9ab7f099904d6ea1130b318d17647f232f4"
     }
   ],
   "webhook": [
@@ -39,6 +49,13 @@
       "secret": "whsec_test",
       "body": "{\"id\":\"evt_01JA2ZB8N4C6\",\"type\":\"message.received\",\"api_version\":\"v3\",\"created_at\":\"2026-10-09T03:15:00Z\",\"data\":{\"id\":\"msg_1\"}}",
       "signature": "v1=91d0ce1e39ed8f612161b0620e2a8d7bbfb04b85b72ff22a907c37f0e1c44455"
+    },
+    {
+      "id": "evt_mfk3x0p2a1b2c3d4e5f6",
+      "timestamp": 1761801120,
+      "secret": "whsec_e7c_golden",
+      "body": "{\"id\":\"evt_mfk3x0p2a1b2c3d4e5f6\",\"type\":\"email.message.bounced\",\"api_version\":\"v3\",\"created_at\":\"2026-10-30T05:12:00.000Z\",\"data\":{\"message_id\":\"em_3f1c9a0b7d2e4c6a8b5d1e9f0a2c4b6d\",\"conversation_id\":\"6ae42cd765d93f455d6062c7\",\"contact_id\":\"6ae42cd665d93f455d6062b1\",\"endpoint_id\":\"mbx_66f1a2b3c4d5e6f708192a3b\",\"channel\":\"email\",\"bounce_type\":\"permanent\",\"recipients\":[{\"address\":\"purchasing@pt-sejahtera.co.id\",\"detail\":\"smtp; 550 5.1.1 user unknown\"}],\"suppressed\":true,\"occurred_at\":\"2026-10-30T05:11:58.000Z\"}}",
+      "signature": "v1=09980ca3dcfe5181ed7dcb345c781c14cc01c38214104b4fe419ffec31f2db0f"
     }
   ],
   "webchat_identity": [

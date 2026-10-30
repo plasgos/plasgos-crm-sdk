@@ -52,3 +52,16 @@ describe("Webhook.verify (SDK_SPEC §7)", () => {
     expect(() => Webhook.verify("[]", notEvent, vector.secret, { now: vector.timestamp })).toThrow(/not an event/);
   });
 });
+
+describe("email.message.bounced (E7c, docs/vectors-v3.json webhook[1])", () => {
+  const vector = vectors[1]!;
+  const headers = { "Plasgos-Webhook-Id": vector.id, "Plasgos-Webhook-Timestamp": String(vector.timestamp), "Plasgos-Webhook-Signature": vector.signature };
+
+  it("golden vector verifies; type constant & EmailMessageBounced data", () => {
+    expect(Webhook.signatureHeaders(vector.id, vector.timestamp, vector.body, vector.secret)["Plasgos-Webhook-Signature"]).toBe(vector.signature);
+    const event = Webhook.verify(vector.body, headers, vector.secret, { now: vector.timestamp });
+    expect(event.type).toBe(WebhookEventType.EMAIL_MESSAGE_BOUNCED);
+    const data = event.data as { channel: string; bounce_type: string; suppressed: boolean; recipients: Array<{ address: string }> };
+    expect([data.channel, data.bounce_type, data.suppressed, data.recipients[0]!.address]).toEqual(["email", "permanent", true, "purchasing@pt-sejahtera.co.id"]);
+  });
+});
