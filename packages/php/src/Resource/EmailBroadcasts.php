@@ -71,7 +71,7 @@ final class EmailBroadcasts extends AbstractResource
     }
 
     /**
-     * Mailboxes that may send, with eligibility (`sendable`, `reason`) and sending limits.
+     * Mailboxes that may send, with eligibility (`eligible`, `reason`) and sending limits.
      *
      * @return Response<ListEmailBroadcastSendersData, ListEmailBroadcastSendersMeta>
      */

@@ -17,7 +17,7 @@ Alur: **pilih pengirim → buat draf → kirim uji → kirim / jadwalkan → pan
 
 ```ts
 const senders = await client.emailBroadcasts.senders();
-const sender = senders.data.find((s) => s.sendable);   // endpoint_id "mbx_…", reason bila tak bisa dipakai, batas harian/menit
+const sender = senders.data.find((s) => s.eligible);   // endpoint_id "mbx_…", reason/reason_message bila tak bisa dipakai, limits harian/menit
 ```
 
 ```php

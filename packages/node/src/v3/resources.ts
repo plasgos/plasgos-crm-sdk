@@ -169,7 +169,7 @@ export class EmailBroadcastsResource extends Resource {
     return this.http.requestPage("/email-broadcasts", params, options);
   }
 
-  /** Mailboxes that may send, with eligibility (`sendable`, `reason`) and sending limits. */
+  /** Mailboxes that may send, with eligibility (`eligible`, `reason`) and sending limits. */
   senders(options?: RequestOptions): Result<"listEmailBroadcastSenders"> {
     return this.http.request("GET", "/email-broadcasts/senders", {}, undefined, options);
   }

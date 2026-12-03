@@ -187,7 +187,7 @@ class EmailBroadcastsResource(_Resource):
         return self._http.request_page("/email-broadcasts", _query(params, kwargs), options)
 
     def senders(self, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.ListEmailBroadcastSendersData]:
-        """Mailboxes that may send, with eligibility (``sendable``, ``reason``) and sending limits."""
+        """Mailboxes that may send, with eligibility (``eligible``, ``reason``) and sending limits."""
         return self._http.request("GET", "/email-broadcasts/senders", options=options)
 
     def estimate_audience(self, audience: _t.EmailBroadcastAudience, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.EstimateEmailBroadcastAudienceData]:
