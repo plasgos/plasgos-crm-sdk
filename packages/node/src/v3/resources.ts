@@ -231,7 +231,7 @@ export class EmailBroadcastsResource extends Resource {
     return this.http.requestPage(`${path("email-broadcasts", broadcastId)}/recipients`, params, options);
   }
 
-  /** Addresses that never receive broadcast email (unsubscribed, complaint, hard bounce, manual). */
+  /** Tenant marketing suppression list: addresses that never receive broadcast email (unsubscribe, complaint, manual). Hard bounces live in the platform block list and are skipped as `blocked`. */
   suppressions(params: QueryOf<"listEmailBroadcastSuppressions"> = {}, options?: RequestOptions): Listing<"listEmailBroadcastSuppressions"> {
     return this.http.requestPage("/email-broadcasts/suppressions", params, options);
   }

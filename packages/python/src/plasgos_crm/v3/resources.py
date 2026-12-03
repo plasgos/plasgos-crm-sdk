@@ -240,7 +240,7 @@ class EmailBroadcastsResource(_Resource):
         return self._http.request_page(f"{_path('email-broadcasts', broadcast_id)}/recipients", _query(params, kwargs), options)
 
     def suppressions(self, params: Optional[_t.ListEmailBroadcastSuppressionsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> Page[_t.ListEmailBroadcastSuppressionsItem]:
-        """Addresses that never receive broadcast email (unsubscribed, complaint, hard bounce, manual)."""
+        """Tenant marketing suppression list: addresses that never receive broadcast email (unsubscribe, complaint, manual). Hard bounces live in the platform block list and are skipped as `blocked`."""
         return self._http.request_page("/email-broadcasts/suppressions", _query(params, kwargs), options)
 
     def suppress(self, email: str, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.AddEmailBroadcastSuppressionData]:

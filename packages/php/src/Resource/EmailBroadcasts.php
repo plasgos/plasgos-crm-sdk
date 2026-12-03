@@ -227,7 +227,7 @@ final class EmailBroadcasts extends AbstractResource
     }
 
     /**
-     * Addresses that never receive broadcast email (unsubscribed, complaint, hard bounce, manual).
+     * Tenant marketing suppression list: addresses that never receive broadcast email (unsubscribe, complaint, manual). Hard bounces live in the platform block list and are skipped as `blocked`.
      *
      * @param ListEmailBroadcastSuppressionsQuery $params
      * @return Page<ListEmailBroadcastSuppressionsItem>

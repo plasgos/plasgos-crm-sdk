@@ -4159,11 +4159,7 @@
         "operationId": "updateEmailBroadcast",
         "summary": "Ubah draf / broadcast terjadwal",
         "description": "Kirim sebagian field. Broadcast yang sudah mulai dikirim → `409 email_broadcast_not_editable` (buat yang baru).",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -8403,7 +8399,9 @@
               "complaint_rate",
               "sender_unavailable",
               "audience_empty",
-              "prepare_failed"
+              "prepare_failed",
+              "not_entitled",
+              "audience_truncated"
             ]
           },
           "waiting": {
@@ -8559,7 +8557,9 @@
               "complaint_rate",
               "sender_unavailable",
               "audience_empty",
-              "prepare_failed"
+              "prepare_failed",
+              "not_entitled",
+              "audience_truncated"
             ]
           },
           "waiting": {

@@ -529,7 +529,7 @@ namespace Plasgos\CrmSdk\Types;
  *   id?: string,
  *   name?: string,
  *   status?: EmailBroadcastStatus,
- *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed',
+ *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed'|'not_entitled'|'audience_truncated',
  *   waiting?: array{
  *     reason?: 'sender_minute_limit'|'sender_daily_limit'|'provider_daily_limit'|'plan_daily_limit'|'platform_paused'|'retry',
  *     until?: string|null,
@@ -560,7 +560,7 @@ namespace Plasgos\CrmSdk\Types;
  *   id?: string,
  *   name?: string,
  *   status?: EmailBroadcastStatus,
- *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed',
+ *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed'|'not_entitled'|'audience_truncated',
  *   waiting?: array{
  *     reason?: 'sender_minute_limit'|'sender_daily_limit'|'provider_daily_limit'|'plan_daily_limit'|'platform_paused'|'retry',
  *     until?: string|null,

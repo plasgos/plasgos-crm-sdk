@@ -816,7 +816,7 @@ class EmailBroadcast(TypedDict, total=False):
     id: str
     name: str
     status: EmailBroadcastStatus
-    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed"]
+    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed", "not_entitled", "audience_truncated"]
     #: Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`.
     waiting: Optional[EmailBroadcastWaiting]
     endpoint_id: Optional[str]
@@ -862,7 +862,7 @@ class EmailBroadcastSummary(TypedDict, total=False):
     id: str
     name: str
     status: EmailBroadcastStatus
-    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed"]
+    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed", "not_entitled", "audience_truncated"]
     #: Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`.
     waiting: Optional[EmailBroadcastSummaryWaiting]
     endpoint_id: Optional[str]
