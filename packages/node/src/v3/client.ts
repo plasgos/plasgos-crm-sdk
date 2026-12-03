@@ -5,6 +5,7 @@ import {
   ChannelsResource,
   ContactGroupsResource,
   ContactsResource,
+  EmailBroadcastsResource,
   EndpointsResource,
   FollowupsResource,
   LeadsResource,
@@ -64,6 +65,7 @@ export class Client {
   readonly pipelines: PipelinesResource;
   readonly leads: LeadsResource;
   readonly broadcasts: BroadcastsResource;
+  readonly emailBroadcasts: EmailBroadcastsResource;
   readonly followups: FollowupsResource;
   readonly webhooks: WebhooksResource;
 
@@ -97,6 +99,7 @@ export class Client {
     this.pipelines = new PipelinesResource(this.http);
     this.leads = new LeadsResource(this.http);
     this.broadcasts = new BroadcastsResource(this.http);
+    this.emailBroadcasts = new EmailBroadcastsResource(this.http);
     this.followups = new FollowupsResource(this.http);
     this.webhooks = new WebhooksResource(this.http);
   }

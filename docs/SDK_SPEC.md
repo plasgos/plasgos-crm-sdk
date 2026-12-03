@@ -152,6 +152,20 @@ Method names are `camelCase` in Node and PHP, and `snake_case` in Python. Inputs
 | | `get(id)` | `GET /broadcasts/{broadcast_id}` | `broadcasts:read` |
 | | `recipients(id, params)` → Page | `GET /broadcasts/{broadcast_id}/recipients` | |
 | | `cancel(id)` | `POST /broadcasts/{broadcast_id}/cancel` | `broadcasts:write` |
+| `emailBroadcasts` | `list(params)` → Page | `GET /email-broadcasts` | `broadcasts:read` |
+| | `senders()` | `GET /email-broadcasts/senders` | |
+| | `estimateAudience(audience)` | `POST /email-broadcasts/audience/estimate` (body `{audience}`) | |
+| | `create(draft, idempotencyKey?)` → 201 | `POST /email-broadcasts` | `broadcasts:write` |
+| | `get(id)` | `GET /email-broadcasts/{broadcast_id}` | `broadcasts:read` |
+| | `update(id, changes)` | `PATCH /email-broadcasts/{broadcast_id}` | `broadcasts:write` |
+| | `delete(id)` | `DELETE /email-broadcasts/{broadcast_id}` | |
+| | `sendTest(id, emails, idempotencyKey?)` | `POST /email-broadcasts/{broadcast_id}/test` (body `{emails}`) | |
+| | `send(id, body?, idempotencyKey?)` → 202 | `POST /email-broadcasts/{broadcast_id}/send` (`{}` = now) | |
+| | `unschedule(id)`, `pause(id)`, `resume(id)`, `cancel(id)` | `POST /email-broadcasts/{broadcast_id}/<action>` | |
+| | `recipients(id, params)` → Page | `GET /email-broadcasts/{broadcast_id}/recipients` | `broadcasts:read` |
+| | `suppressions(params)` → Page | `GET /email-broadcasts/suppressions` | |
+| | `suppress(email, idempotencyKey?)` → 201/200 | `POST /email-broadcasts/suppressions` (body `{email}`) | `broadcasts:write` |
+| | `unsuppress(suppressionId)` | `DELETE /email-broadcasts/suppressions/{suppression_id}` | |
 | `followups` | `list(params)` → Page | `GET /followups` | `followups:read` |
 | | `get(id)` | `GET /followups/{followup_id}` | |
 | | `enrollments(id, params)` → Page | `GET /followups/{followup_id}/enrollments` | |
@@ -334,7 +348,8 @@ Also expose:
 - event type constants: `message.received`, `message.status_updated`, `contact.created`,
   `contact.updated`, `lead.created`, `lead.stage_changed`, `deal.won`, `deal.lost`,
   `broadcast.completed`, `followup.enrollment.completed`, `followup.enrollment.stopped`,
-  `webchat.visitor.identified`, `email.message.bounced`, `webhook.test`.
+  `webchat.visitor.identified`, `email.message.bounced`, `email.broadcast.completed`,
+  `email.broadcast.unsubscribed`, `webhook.test`.
 
 Receivers must drop event ids they have already processed, because deliveries can repeat.
 The golden vector is in [`vectors-v3.json`](vectors-v3.json) under `webhook[]`.

@@ -20,5 +20,7 @@ final class EventType
     public const FOLLOWUP_ENROLLMENT_STOPPED = 'followup.enrollment.stopped';
     public const WEBCHAT_VISITOR_IDENTIFIED = 'webchat.visitor.identified';
     public const EMAIL_MESSAGE_BOUNCED = 'email.message.bounced';
+    public const EMAIL_BROADCAST_COMPLETED = 'email.broadcast.completed';
+    public const EMAIL_BROADCAST_UNSUBSCRIBED = 'email.broadcast.unsubscribed';
     public const WEBHOOK_TEST = 'webhook.test';
 }

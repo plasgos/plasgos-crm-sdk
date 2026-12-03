@@ -81,4 +81,17 @@ final class WebhookTest extends TestCase
         self::assertSame(['email', 'permanent', true, 'purchasing@pt-sejahtera.co.id'], [$event['data']['channel'], $event['data']['bounce_type'], $event['data']['suppressed'], $event['data']['recipients'][0]['address']]);
         self::assertSame('email', \Plasgos\CrmSdk\Enum\Channel::Email->value);
     }
+
+    public function testEmailBroadcastUnsubscribedGoldenVector(): void
+    {
+        $doc = json_decode((string) file_get_contents(__DIR__ . '/../../../docs/vectors-v3.json'), true, 512, JSON_THROW_ON_ERROR);
+        $v = $doc['webhook'][2];
+        $headers = Webhook::signatureHeaders($v['id'], $v['timestamp'], $v['body'], $v['secret']);
+        self::assertSame($v['signature'], $headers['Plasgos-Webhook-Signature']);
+
+        $event = Webhook::verify($v['body'], $headers, $v['secret'], now: $v['timestamp']);
+        self::assertSame(EventType::EMAIL_BROADCAST_UNSUBSCRIBED, $event['type']);
+        self::assertSame('email.broadcast.completed', EventType::EMAIL_BROADCAST_COMPLETED);
+        self::assertSame(['email', 'pt-sejahtera.co.id', false], [$event['data']['channel'], $event['data']['email_domain'], array_key_exists('email', $event['data'])]);
+    }
 }

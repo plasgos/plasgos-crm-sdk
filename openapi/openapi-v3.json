@@ -51,6 +51,10 @@
     },
     {
       "name": "Webhook"
+    },
+    {
+      "name": "Broadcast Email",
+      "description": "Email massal dari kotak masuk email yang tersambung (Gmail, Microsoft 365, domain sendiri terverifikasi) ke grup/label/segmen/kontak. Paket `broadcast.send`; scope `broadcasts:read` / `broadcasts:write`. Alur: buat draf → (uji kirim) → kirim/jadwalkan → pantau statistik & penerima. Penerima yang berhenti berlangganan, mengadukan spam, bounce keras, tak boleh dihubungi, atau tanpa email dilewati otomatis."
     }
   ],
   "paths": {
@@ -3460,13 +3464,1498 @@
         },
         "description": "Secret baru berlaku seketika; secret lama tetap sah 24 jam. Selama itu `Plasgos-Webhook-Signature` memuat dua tanda tangan (`v1=<baru>,v1=<lama>`)."
       }
+    },
+    "/email-broadcasts": {
+      "get": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "listEmailBroadcasts",
+        "summary": "Daftar broadcast email",
+        "description": "Semua broadcast email akun (dashboard & API), terbaru dulu. `meta.entitled: false` = paket tanpa broadcast (daftar kosong, bukan galat).",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/EmailBroadcastStatus"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "cari nama"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/EmailBroadcastSummary"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "createEmailBroadcast",
+        "summary": "Buat draf broadcast email",
+        "description": "Hanya `name` yang wajib; field lain boleh menyusul lewat PATCH. Pelacakan buka & klik aktif bawaan. Dijawab **201**. Paket tanpa broadcast → `403 email_broadcast_not_entitled`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmailBroadcastRequest"
+              },
+              "example": {
+                "name": "Promo Desember",
+                "endpoint_id": "mbx_7c2e41d09a8b3f5e6d1c0a92",
+                "subject": "Promo untuk {{first_name | \"Kak\"}}",
+                "preheader": "Diskon akhir tahun",
+                "body": "Halo **{{first_name | \"Kak\"}}**,\n\nLihat [katalog](https://toko.co.id/katalog).",
+                "audience": {
+                  "type": "groups",
+                  "ids": [
+                    "66f1a2b3c4d5e6f708192a3b"
+                  ],
+                  "exclude_group_ids": []
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draf dibuat",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/senders": {
+      "get": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "listEmailBroadcastSenders",
+        "summary": "Kotak masuk pengirim",
+        "description": "Kotak masuk email akun + kelayakannya sebagai pengirim broadcast. Layak: Gmail & Microsoft 365 (izin aktif) dan alamat yang domainnya terverifikasi DKIM. Alamat platform & domain belum terverifikasi tidak layak (`reason`, `reason_message`). `meta.email_entitled` = paket channel email aktif.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/EmailBroadcastSender"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/audience/estimate": {
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "estimateEmailBroadcastAudience",
+        "summary": "Perkiraan jumlah audiens",
+        "description": "Jumlah kontak sumber sebelum penyaringan (kontak di dua grup bisa terhitung dua kali). Scope `broadcasts:read`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "audience"
+                ],
+                "properties": {
+                  "audience": {
+                    "$ref": "#/components/schemas/EmailBroadcastAudience"
+                  }
+                }
+              },
+              "example": {
+                "audience": {
+                  "type": "groups",
+                  "ids": [
+                    "66f1a2b3c4d5e6f708192a3b"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "estimated_total": {
+                              "type": "integer"
+                            },
+                            "max_recipients": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/suppressions": {
+      "get": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "listEmailBroadcastSuppressions",
+        "summary": "Daftar berhenti langganan",
+        "description": "Alamat yang tidak menerima broadcast email akun ini (berhenti berlangganan, mengadukan spam, manual). Email layanan 1:1 tetap bisa dikirim.",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "cari alamat"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/EmailBroadcastSuppression"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "addEmailBroadcastSuppression",
+        "summary": "Tambah ke daftar berhenti langganan",
+        "description": "Mis. sinkron opt-out dari sistem Anda. Idempoten: **201** baru, **200** sudah ada.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "email": "budi@contoh.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ditambahkan",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcastSuppression"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Sudah ada",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcastSuppression"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/suppressions/{suppression_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SuppressionId"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "removeEmailBroadcastSuppression",
+        "summary": "Hapus dari daftar berhenti langganan",
+        "description": "Alamat bisa menerima broadcast lagi. Hanya atas permintaan pemilik alamat.",
+        "responses": {
+          "200": {
+            "description": "Dihapus",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "removed": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "getEmailBroadcast",
+        "summary": "Detail broadcast email",
+        "description": "Detail + statistik. Saat `sending`, muat ulang berkala atau dengarkan webhook `email.broadcast.completed`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "updateEmailBroadcast",
+        "summary": "Ubah draf / broadcast terjadwal",
+        "description": "Kirim sebagian field. Broadcast yang sudah mulai dikirim → `409 email_broadcast_not_editable` (buat yang baru).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailBroadcastInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Diperbarui",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "deleteEmailBroadcast",
+        "summary": "Hapus draf",
+        "description": "Hanya draf; status lain → `409 email_broadcast_invalid_transition`.",
+        "responses": {
+          "200": {
+            "description": "Dihapus",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "deleted": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/test": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "sendEmailBroadcastTest",
+        "summary": "Uji kirim",
+        "description": "Ke ≤ 5 alamat lewat pengirim sungguhan, data contoh, subjek berawalan `[Uji]`, tanpa pelacak & tanpa kuota broadcast. Semua gagal → `502 email_broadcast_test_failed`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "emails"
+                ],
+                "properties": {
+                  "emails": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "emails": [
+                  "saya@toko.co.id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "results": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string"
+                                  },
+                                  "sent": {
+                                    "type": "boolean"
+                                  },
+                                  "error": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/send": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "sendEmailBroadcast",
+        "summary": "Kirim / jadwalkan",
+        "description": "Hanya draf. `scheduled_at` null = kirim sekarang; ISO 8601 berzona ≤ 90 hari = jadwal. Dijawab **202** — dikirim bertahap di latar belakang. Diperiksa: subjek, isi, audiens, personalisasi dikenal (`422 email_broadcast_invalid`), pengirim layak (`422 email_broadcast_sender_not_eligible`), audiens tidak kosong/terlalu besar, kuota broadcast harian paket (`429 email_broadcast_daily_limit_reached`). Kuota penerima email harian habis di tengah jalan = menunggu (`waiting.reason: plan_daily_limit`), bukan gagal.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scheduled_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "scheduled_at": "2026-12-05T09:00:00+07:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Diterima",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/unschedule": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "unscheduleEmailBroadcast",
+        "summary": "Batalkan jadwal",
+        "description": "Broadcast terjadwal kembali menjadi draf.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/pause": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "pauseEmailBroadcast",
+        "summary": "Jeda",
+        "description": "Jeda broadcast yang sedang dikirim (`status_reason: manual`).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/resume": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "resumeEmailBroadcast",
+        "summary": "Lanjutkan",
+        "description": "Lanjutkan broadcast yang dijeda; pengirim harus masih layak. Yang sudah terkirim tidak dikirim ulang.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "cancelEmailBroadcast",
+        "summary": "Batalkan",
+        "description": "Batalkan broadcast terjadwal / sedang dikirim / dijeda. Penerima yang belum dikirimi menjadi `skipped` (`cancelled`).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EmailBroadcast"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/email-broadcasts/{broadcast_id}/recipients": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailBroadcastId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Broadcast Email"
+        ],
+        "operationId": "listEmailBroadcastRecipients",
+        "summary": "Penerima broadcast email",
+        "description": "Laporan per penerima. Saring `status`, cari `search` (email).",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "sending",
+                "sent",
+                "delivered",
+                "bounced",
+                "complained",
+                "failed",
+                "skipped"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/EmailBroadcastRecipient"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
     }
   },
   "webhooks": {
     "event": {
       "post": {
         "summary": "Event yang dikirim Plasgos CRM ke URL langganan",
-        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`), EmailMessageBounced (`email.message.bounced`). Email MASUK dikirim sebagai `message.received` (`channel: email`, objek `email` berisi subjek & pengirim). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n",
+        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`), EmailMessageBounced (`email.message.bounced`), EmailBroadcast (`email.broadcast.completed`, semua broadcast email — dashboard & API), EmailBroadcastUnsubscribed (`email.broadcast.unsubscribed`). Email MASUK dikirim sebagai `message.received` (`channel: email`, objek `email` berisi subjek & pengirim). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n",
         "parameters": [
           {
             "name": "Plasgos-Webhook-Id",
@@ -3612,6 +5101,23 @@
       },
       "WebhookId": {
         "name": "webhook_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "EmailBroadcastId": {
+        "name": "broadcast_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "id broadcast email"
+      },
+      "SuppressionId": {
+        "name": "suppression_id",
         "in": "path",
         "required": true,
         "schema": {
@@ -6038,6 +7544,8 @@
           "followup.enrollment.stopped",
           "webchat.visitor.identified",
           "email.message.bounced",
+          "email.broadcast.completed",
+          "email.broadcast.unsubscribed",
           "webhook.test"
         ]
       },
@@ -6167,7 +7675,7 @@
             "format": "date-time"
           },
           "data": {
-            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced).",
+            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed).",
             "type": "object"
           }
         }
@@ -6272,7 +7780,9 @@
           "followup.enrollment.completed",
           "followup.enrollment.stopped",
           "webchat.visitor.identified",
-          "email.message.bounced"
+          "email.message.bounced",
+          "email.broadcast.completed",
+          "email.broadcast.unsubscribed"
         ]
       },
       "DealEvent": {
@@ -6695,6 +8205,723 @@
             "format": "date-time"
           }
         }
+      },
+      "EmailBroadcastStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "scheduled",
+          "sending",
+          "paused",
+          "completed",
+          "cancelled",
+          "failed"
+        ],
+        "description": "`sending` bisa sedang menunggu (lihat `waiting`); `paused` = dijeda manual atau otomatis (lihat `status_reason`)."
+      },
+      "EmailBroadcastAudience": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "groups",
+              "labels",
+              "segment",
+              "contacts",
+              "all"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "id grup/label (≤ 20) atau kontak (≤ 1000) sesuai `type`"
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exclude_group_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "description": "anggota grup ini tidak dikirimi"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailBroadcastStats": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "sent": {
+            "type": "integer"
+          },
+          "delivered": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "bounced": {
+            "type": "integer"
+          },
+          "complained": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "opened": {
+            "type": "integer"
+          },
+          "clicked": {
+            "type": "integer"
+          },
+          "unsubscribed": {
+            "type": "integer"
+          },
+          "open_rate": {
+            "type": "number",
+            "description": "persen terhadap `sent` (2 desimal)"
+          },
+          "click_rate": {
+            "type": "number",
+            "description": "persen terhadap `sent` (2 desimal)"
+          },
+          "bounce_rate": {
+            "type": "number",
+            "description": "persen terhadap `sent` (2 desimal)"
+          },
+          "unsubscribe_rate": {
+            "type": "number",
+            "description": "persen terhadap `sent` (2 desimal)"
+          }
+        },
+        "description": "`sent` = diterima penyedia (termasuk yang kemudian delivered/bounced/complained). `opened` bisa lebih tinggi dari sebenarnya karena pemuat gambar otomatis (Apple Mail Privacy Protection)."
+      },
+      "EmailBroadcastInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "endpoint_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "kotak masuk pengirim (`mbx_…`) yang layak — lihat `GET /email-broadcasts/senders`"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "satu baris; personalisasi `{{first_name}}` / `{{first_name | \"Kak\"}}`"
+          },
+          "preheader": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown (tebal, miring, daftar, tautan https), maks. 64 KB. Kunci personalisasi: first_name, name, email, phone_number, company."
+          },
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailBroadcastAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracking": {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "boolean"
+              },
+              "clicks": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "description": "bawaan keduanya aktif"
+          }
+        }
+      },
+      "CreateEmailBroadcastRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EmailBroadcastInput"
+          },
+          {
+            "required": [
+              "name"
+            ]
+          }
+        ]
+      },
+      "EmailBroadcast": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmailBroadcastStatus"
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "manual",
+              "bounce_rate",
+              "complaint_rate",
+              "sender_unavailable",
+              "audience_empty",
+              "prepare_failed"
+            ]
+          },
+          "waiting": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "sender_minute_limit",
+                  "sender_daily_limit",
+                  "provider_daily_limit",
+                  "plan_daily_limit",
+                  "platform_paused",
+                  "retry"
+                ]
+              },
+              "until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "description": "Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`."
+          },
+          "endpoint_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "dibekukan saat kirim"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tracking": {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "boolean"
+              },
+              "clicks": {
+                "type": "boolean"
+              }
+            }
+          },
+          "stats": {
+            "$ref": "#/components/schemas/EmailBroadcastStats"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "api"
+            ]
+          },
+          "scheduled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "preheader": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmailBroadcastAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "EmailBroadcastSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmailBroadcastStatus"
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "manual",
+              "bounce_rate",
+              "complaint_rate",
+              "sender_unavailable",
+              "audience_empty",
+              "prepare_failed"
+            ]
+          },
+          "waiting": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "sender_minute_limit",
+                  "sender_daily_limit",
+                  "provider_daily_limit",
+                  "plan_daily_limit",
+                  "platform_paused",
+                  "retry"
+                ]
+              },
+              "until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "description": "Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`."
+          },
+          "endpoint_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "dibekukan saat kirim"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tracking": {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "boolean"
+              },
+              "clicks": {
+                "type": "boolean"
+              }
+            }
+          },
+          "stats": {
+            "$ref": "#/components/schemas/EmailBroadcastStats"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "api"
+            ]
+          },
+          "scheduled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "audience_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "Bentuk daftar — tanpa preheader, isi, dan audiens lengkap."
+      },
+      "EmailBroadcastRecipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sending",
+              "sent",
+              "delivered",
+              "bounced",
+              "complained",
+              "failed",
+              "skipped"
+            ]
+          },
+          "skip_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "no_email",
+              "invalid_email",
+              "duplicate",
+              "not_contactable",
+              "blocked",
+              "unsubscribed",
+              "excluded",
+              "cancelled"
+            ]
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "clicked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "unsubscribed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "open_count": {
+            "type": "integer"
+          },
+          "click_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "EmailBroadcastSender": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "forwarding",
+              "gmail",
+              "microsoft365"
+            ]
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "mailbox_inactive",
+              "platform_address",
+              "domain_unverified",
+              "provider_unavailable",
+              "reauth_required",
+              "mailbox_paused"
+            ]
+          },
+          "reason_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "penjelasan siap tampil bila tidak layak"
+          },
+          "limits": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "per_day": {
+                "type": "integer"
+              },
+              "per_minute": {
+                "type": "integer"
+              }
+            },
+            "description": "batas kirim broadcast kotak masuk ini"
+          }
+        }
+      },
+      "EmailBroadcastSuppression": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unsubscribe",
+              "complaint",
+              "manual"
+            ]
+          },
+          "broadcast_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EmailBroadcastUnsubscribed": {
+        "type": "object",
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "const": "email"
+          },
+          "email_domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unsubscribed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Tanpa alamat email — ambil lewat `GET /contacts/{contact_id}`."
       }
     },
     "x-error-codes": {
@@ -7009,6 +9236,66 @@
       "webhook_url_invalid": {
         "status": 422,
         "description": "URL webhook wajib https & alamat publik"
+      },
+      "email_broadcast_invalid": {
+        "status": 422,
+        "description": "Isi broadcast email tidak sah (mis. personalisasi tak dikenal — `details.unknown_merge_keys`). Galat bentuk field dijawab `validation_failed`."
+      },
+      "email_broadcast_not_found": {
+        "status": 404,
+        "description": "Broadcast email tidak ada di akun Anda"
+      },
+      "email_broadcast_not_editable": {
+        "status": 409,
+        "description": "Broadcast yang sudah mulai dikirim tidak bisa diubah"
+      },
+      "email_broadcast_invalid_transition": {
+        "status": 409,
+        "description": "Aksi tidak sah untuk status broadcast sekarang (`details.status`)"
+      },
+      "email_broadcast_incomplete": {
+        "status": 422,
+        "description": "Broadcast belum lengkap untuk diuji/dikirim (`details.missing`)"
+      },
+      "email_broadcast_sender_not_found": {
+        "status": 404,
+        "description": "Kotak masuk pengirim tidak ada di akun Anda"
+      },
+      "email_broadcast_sender_not_eligible": {
+        "status": 422,
+        "description": "Kotak masuk tidak bisa dipakai untuk broadcast (`details.reason`)"
+      },
+      "email_broadcast_audience_empty": {
+        "status": 422,
+        "description": "Audiens tidak berisi kontak"
+      },
+      "email_broadcast_audience_too_large": {
+        "status": 422,
+        "description": "Audiens melebihi batas penerima per broadcast"
+      },
+      "email_broadcast_schedule_invalid": {
+        "status": 422,
+        "description": "Waktu jadwal sudah lewat atau lebih dari 90 hari ke depan"
+      },
+      "email_broadcast_not_entitled": {
+        "status": 403,
+        "description": "Paket langganan tidak menyertakan broadcast"
+      },
+      "email_broadcast_daily_limit_reached": {
+        "status": 429,
+        "description": "Batas broadcast harian paket tercapai (`details.used`, `details.limit`)"
+      },
+      "email_broadcast_test_failed": {
+        "status": 502,
+        "description": "Semua email uji gagal dikirim (`details.results`)"
+      },
+      "email_broadcast_suppression_not_found": {
+        "status": 404,
+        "description": "Alamat tidak ada di daftar berhenti langganan"
+      },
+      "email_broadcast_unavailable": {
+        "status": 503,
+        "description": "Pengiriman broadcast email sedang tidak tersedia"
       }
     }
   }

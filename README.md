@@ -18,7 +18,7 @@ import into Notion.
 
 ## What the SDKs cover
 
-> **SDK 2.0 = API Integrasi v3** (`/api/v3`): omnichannel messages, contacts, leads, broadcasts,
+> **SDK 2.0 = API Integrasi v3** (`/api/v3`): omnichannel messages, contacts, leads, broadcasts, email broadcasts,
 > followups, HMAC-signed webhooks, and webchat identity tokens for the website chat widget. PHP, Node and Python 2.0 are implemented
 > ([UPGRADING.md](UPGRADING.md)) against one contract ([docs/SDK_SPEC.md](docs/SDK_SPEC.md)). The
 > section below describes the **legacy v1** surface (`LegacyClient` in 2.x, `Client` in 1.x).
@@ -68,7 +68,7 @@ Webhooks are **not** HMAC-signed; they carry your `verify_token` in
 
 ```
 openapi/openapi.yaml         API contract (OpenAPI 3.1)
-docs/sdk-guide/              full usage guide, API v3 (12 pages, Notion-ready; v1 guide in legacy-v1/)
+docs/sdk-guide/              full usage guide, API v3 (14 pages, Notion-ready; v1 guide in legacy-v1/)
 docs/SDK_SPEC.md             shared SDK contract
 docs/vectors.json            golden signature vectors
 docs/DEPLOY.md               step-by-step deploy to npm · Packagist · PyPI (Bahasa Indonesia)

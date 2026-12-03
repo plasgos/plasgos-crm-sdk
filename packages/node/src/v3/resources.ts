@@ -156,6 +156,97 @@ export class BroadcastsResource extends Resource {
   }
 }
 
+/**
+ * `client.emailBroadcasts` — bulk email from a connected mailbox (`endpoint_id` = `mbx_…`) to groups, labels, a
+ * segment, chosen contacts, or everyone. Scopes `broadcasts:read` / `broadcasts:write`; plan `broadcast.send`.
+ * Flow: `create` a draft → `sendTest` → `send` (now or `scheduled_at`) → watch `get` / `recipients` or the
+ * `email.broadcast.completed` webhook. Unsubscribed, complained, hard-bounced, uncontactable and email-less
+ * contacts are skipped automatically.
+ */
+export class EmailBroadcastsResource extends Resource {
+  /** `meta.entitled === false` = plan without broadcasts (empty list, not an error). */
+  list(params: QueryOf<"listEmailBroadcasts"> = {}, options?: RequestOptions): Listing<"listEmailBroadcasts"> {
+    return this.http.requestPage("/email-broadcasts", params, options);
+  }
+
+  /** Mailboxes that may send, with eligibility (`sendable`, `reason`) and sending limits. */
+  senders(options?: RequestOptions): Result<"listEmailBroadcastSenders"> {
+    return this.http.request("GET", "/email-broadcasts/senders", {}, undefined, options);
+  }
+
+  /** Contact count before filtering (missing/duplicate/unsubscribed emails are removed when sending). */
+  estimateAudience(audience: BodyOf<"estimateEmailBroadcastAudience">["audience"], options?: RequestOptions): Result<"estimateEmailBroadcastAudience"> {
+    return this.http.request("POST", "/email-broadcasts/audience/estimate", {}, { audience }, options);
+  }
+
+  /** 201 draft. `name` is required; everything else can be filled in later with `update`. */
+  create(draft: BodyOf<"createEmailBroadcast">, options?: KeyOrOptions): Result<"createEmailBroadcast"> {
+    return this.http.request("POST", "/email-broadcasts", {}, draft, options);
+  }
+
+  get(broadcastId: string, options?: RequestOptions): Result<"getEmailBroadcast"> {
+    return this.http.request("GET", path("email-broadcasts", broadcastId), {}, undefined, options);
+  }
+
+  /** Drafts and scheduled broadcasts only; otherwise ConflictError `email_broadcast_not_editable`. */
+  update(broadcastId: string, changes: BodyOf<"updateEmailBroadcast">, options?: RequestOptions): Result<"updateEmailBroadcast"> {
+    return this.http.request("PATCH", path("email-broadcasts", broadcastId), {}, changes, options);
+  }
+
+  /** Drafts only. */
+  delete(broadcastId: string, options?: RequestOptions): Result<"deleteEmailBroadcast"> {
+    return this.http.request("DELETE", path("email-broadcasts", broadcastId), {}, undefined, options);
+  }
+
+  /** Sends the current draft to 1–5 addresses now (sample merge data); does not count towards the daily quota. */
+  sendTest(broadcastId: string, emails: string[], options?: KeyOrOptions): Result<"sendEmailBroadcastTest"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/test`, {}, { emails }, options);
+  }
+
+  /** 202. Without `scheduled_at` sending starts now; recipients are frozen and sent in the background. */
+  send(broadcastId: string, input: BodyOf<"sendEmailBroadcast"> = {}, options?: KeyOrOptions): Result<"sendEmailBroadcast"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/send`, {}, input, options);
+  }
+
+  /** Scheduled → draft. */
+  unschedule(broadcastId: string, options?: RequestOptions): Result<"unscheduleEmailBroadcast"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/unschedule`, {}, {}, options);
+  }
+
+  pause(broadcastId: string, options?: RequestOptions): Result<"pauseEmailBroadcast"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/pause`, {}, {}, options);
+  }
+
+  resume(broadcastId: string, options?: RequestOptions): Result<"resumeEmailBroadcast"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/resume`, {}, {}, options);
+  }
+
+  /** Stops sending; recipients not sent yet are skipped. Finished → ConflictError `email_broadcast_invalid_transition`. */
+  cancel(broadcastId: string, options?: RequestOptions): Result<"cancelEmailBroadcast"> {
+    return this.http.request("POST", `${path("email-broadcasts", broadcastId)}/cancel`, {}, {}, options);
+  }
+
+  /** Per-recipient report: status, skip reason, opens and clicks. */
+  recipients(broadcastId: string, params: QueryOf<"listEmailBroadcastRecipients"> = {}, options?: RequestOptions): Listing<"listEmailBroadcastRecipients"> {
+    return this.http.requestPage(`${path("email-broadcasts", broadcastId)}/recipients`, params, options);
+  }
+
+  /** Addresses that never receive broadcast email (unsubscribed, complaint, hard bounce, manual). */
+  suppressions(params: QueryOf<"listEmailBroadcastSuppressions"> = {}, options?: RequestOptions): Listing<"listEmailBroadcastSuppressions"> {
+    return this.http.requestPage("/email-broadcasts/suppressions", params, options);
+  }
+
+  /** 201 added; 200 when the address is already listed. */
+  suppress(email: string, options?: KeyOrOptions): Result<"addEmailBroadcastSuppression"> {
+    return this.http.request("POST", "/email-broadcasts/suppressions", {}, { email }, options);
+  }
+
+  /** Lets the address receive broadcasts again — only at the request of its owner. */
+  unsuppress(suppressionId: string, options?: RequestOptions): Result<"removeEmailBroadcastSuppression"> {
+    return this.http.request("DELETE", `/email-broadcasts/suppressions/${segment(suppressionId)}`, {}, undefined, options);
+  }
+}
+
 /** `client.followups` — enrol contacts into sequences designed in the dashboard. Scopes `followups:read` / `followups:write`. */
 export class FollowupsResource extends Resource {
   list(params: QueryOf<"listFollowups"> = {}, options?: RequestOptions): Listing<"listFollowups"> {

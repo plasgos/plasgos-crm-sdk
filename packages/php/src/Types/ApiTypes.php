@@ -364,7 +364,7 @@ namespace Plasgos\CrmSdk\Types;
  *   stop_reason: string|null,
  *   client_reference: string|null,
  * }
- * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'webhook.test'
+ * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'|'webhook.test'
  * @phpstan-type WebhookInput array{
  *   url: string,
  *   events: list<WebhookSubscribableEvent>,
@@ -405,7 +405,7 @@ namespace Plasgos\CrmSdk\Types;
  *   code: string,
  *   message: string,
  * }
- * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'
+ * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'
  * @phpstan-type DealEvent array{
  *   id?: string,
  *   title?: string|null,
@@ -476,6 +476,161 @@ namespace Plasgos\CrmSdk\Types;
  *   }>,
  *   suppressed: true,
  *   occurred_at: string|null,
+ * }
+ * @phpstan-type EmailBroadcastStatus 'draft'|'scheduled'|'sending'|'paused'|'completed'|'cancelled'|'failed'
+ * @phpstan-type EmailBroadcastAudience array{
+ *   type: 'groups'|'labels'|'segment'|'contacts'|'all',
+ *   ids?: list<string>,
+ *   segment_id?: string|null,
+ *   exclude_group_ids?: list<string>,
+ * }
+ * @phpstan-type EmailBroadcastStats array{
+ *   total?: int,
+ *   pending?: int,
+ *   sent?: int,
+ *   delivered?: int,
+ *   failed?: int,
+ *   bounced?: int,
+ *   complained?: int,
+ *   skipped?: int,
+ *   opened?: int,
+ *   clicked?: int,
+ *   unsubscribed?: int,
+ *   open_rate?: float|int,
+ *   click_rate?: float|int,
+ *   bounce_rate?: float|int,
+ *   unsubscribe_rate?: float|int,
+ * }
+ * @phpstan-type EmailBroadcastInput array{
+ *   name?: string,
+ *   endpoint_id?: string|null,
+ *   subject?: string,
+ *   preheader?: string,
+ *   body?: string,
+ *   audience?: EmailBroadcastAudience|null,
+ *   tracking?: array{
+ *     opens?: bool,
+ *     clicks?: bool,
+ *   },
+ * }
+ * @phpstan-type CreateEmailBroadcastRequest array{
+ *   name?: string,
+ *   endpoint_id?: string|null,
+ *   subject?: string,
+ *   preheader?: string,
+ *   body?: string,
+ *   audience?: EmailBroadcastAudience|null,
+ *   tracking?: array{
+ *     opens?: bool,
+ *     clicks?: bool,
+ *   },
+ * }
+ * @phpstan-type EmailBroadcast array{
+ *   id?: string,
+ *   name?: string,
+ *   status?: EmailBroadcastStatus,
+ *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed',
+ *   waiting?: array{
+ *     reason?: 'sender_minute_limit'|'sender_daily_limit'|'provider_daily_limit'|'plan_daily_limit'|'platform_paused'|'retry',
+ *     until?: string|null,
+ *   }|null,
+ *   endpoint_id?: string|null,
+ *   sender?: array{
+ *     address?: string,
+ *     name?: string|null,
+ *   }|null,
+ *   subject?: string,
+ *   tracking?: array{
+ *     opens?: bool,
+ *     clicks?: bool,
+ *   },
+ *   stats?: EmailBroadcastStats,
+ *   source?: 'dashboard'|'api',
+ *   scheduled_at?: string|null,
+ *   started_at?: string|null,
+ *   completed_at?: string|null,
+ *   cancelled_at?: string|null,
+ *   created_at?: string,
+ *   updated_at?: string,
+ *   preheader?: string,
+ *   body?: string,
+ *   audience?: EmailBroadcastAudience|null,
+ * }
+ * @phpstan-type EmailBroadcastSummary array{
+ *   id?: string,
+ *   name?: string,
+ *   status?: EmailBroadcastStatus,
+ *   status_reason?: null|'manual'|'bounce_rate'|'complaint_rate'|'sender_unavailable'|'audience_empty'|'prepare_failed',
+ *   waiting?: array{
+ *     reason?: 'sender_minute_limit'|'sender_daily_limit'|'provider_daily_limit'|'plan_daily_limit'|'platform_paused'|'retry',
+ *     until?: string|null,
+ *   }|null,
+ *   endpoint_id?: string|null,
+ *   sender?: array{
+ *     address?: string,
+ *     name?: string|null,
+ *   }|null,
+ *   subject?: string,
+ *   tracking?: array{
+ *     opens?: bool,
+ *     clicks?: bool,
+ *   },
+ *   stats?: EmailBroadcastStats,
+ *   source?: 'dashboard'|'api',
+ *   scheduled_at?: string|null,
+ *   started_at?: string|null,
+ *   completed_at?: string|null,
+ *   cancelled_at?: string|null,
+ *   created_at?: string,
+ *   updated_at?: string,
+ *   audience_type?: string|null,
+ * }
+ * @phpstan-type EmailBroadcastRecipient array{
+ *   id?: string,
+ *   contact_id?: string|null,
+ *   email?: string,
+ *   name?: string|null,
+ *   status?: 'pending'|'sending'|'sent'|'delivered'|'bounced'|'complained'|'failed'|'skipped',
+ *   skip_reason?: null|'no_email'|'invalid_email'|'duplicate'|'not_contactable'|'blocked'|'unsubscribed'|'excluded'|'cancelled',
+ *   error?: array{
+ *     code?: string,
+ *     detail?: string|null,
+ *   }|null,
+ *   sent_at?: string|null,
+ *   delivered_at?: string|null,
+ *   opened_at?: string|null,
+ *   clicked_at?: string|null,
+ *   unsubscribed_at?: string|null,
+ *   open_count?: int,
+ *   click_count?: int,
+ * }
+ * @phpstan-type EmailBroadcastSender array{
+ *   endpoint_id?: string,
+ *   address?: string,
+ *   display_name?: string|null,
+ *   kind?: 'platform'|'forwarding'|'gmail'|'microsoft365',
+ *   eligible?: bool,
+ *   reason?: null|'mailbox_inactive'|'platform_address'|'domain_unverified'|'provider_unavailable'|'reauth_required'|'mailbox_paused',
+ *   reason_message?: string|null,
+ *   limits?: array{
+ *     per_day?: int,
+ *     per_minute?: int,
+ *   }|null,
+ * }
+ * @phpstan-type EmailBroadcastSuppression array{
+ *   id?: string,
+ *   email?: string,
+ *   reason?: 'unsubscribe'|'complaint'|'manual',
+ *   broadcast_id?: string|null,
+ *   contact_id?: string|null,
+ *   created_at?: string,
+ * }
+ * @phpstan-type EmailBroadcastUnsubscribed array{
+ *   broadcast_id?: string,
+ *   contact_id?: string|null,
+ *   channel?: 'email',
+ *   email_domain?: string|null,
+ *   unsubscribed_at?: string,
  * }
  * @phpstan-type GetMeQuery array<string, never>
  * @phpstan-type GetMeData Me
@@ -788,6 +943,141 @@ namespace Plasgos\CrmSdk\Types;
  * }
  * @phpstan-type RotateWebhookSecretMeta array{
  *   request_id: string,
+ * }
+ * @phpstan-type ListEmailBroadcastsQuery array{
+ *   status?: EmailBroadcastStatus,
+ *   search?: string,
+ *   page?: int,
+ *   per_page?: int,
+ * }
+ * @phpstan-type ListEmailBroadcastsData list<EmailBroadcastSummary>
+ * @phpstan-type ListEmailBroadcastsItem EmailBroadcastSummary
+ * @phpstan-type ListEmailBroadcastsMeta array{
+ *   request_id: string,
+ *   pagination: Pagination,
+ * }
+ * @phpstan-type CreateEmailBroadcastQuery array<string, never>
+ * @phpstan-type CreateEmailBroadcastBody CreateEmailBroadcastRequest
+ * @phpstan-type CreateEmailBroadcastData EmailBroadcast
+ * @phpstan-type CreateEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ListEmailBroadcastSendersQuery array<string, never>
+ * @phpstan-type ListEmailBroadcastSendersData list<EmailBroadcastSender>
+ * @phpstan-type ListEmailBroadcastSendersMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type EstimateEmailBroadcastAudienceQuery array<string, never>
+ * @phpstan-type EstimateEmailBroadcastAudienceBody array{
+ *   audience: EmailBroadcastAudience,
+ * }
+ * @phpstan-type EstimateEmailBroadcastAudienceData array{
+ *   estimated_total?: int,
+ *   max_recipients?: int,
+ * }
+ * @phpstan-type EstimateEmailBroadcastAudienceMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ListEmailBroadcastSuppressionsQuery array{
+ *   search?: string,
+ *   page?: int,
+ *   per_page?: int,
+ * }
+ * @phpstan-type ListEmailBroadcastSuppressionsData list<EmailBroadcastSuppression>
+ * @phpstan-type ListEmailBroadcastSuppressionsItem EmailBroadcastSuppression
+ * @phpstan-type ListEmailBroadcastSuppressionsMeta array{
+ *   request_id: string,
+ *   pagination: Pagination,
+ * }
+ * @phpstan-type AddEmailBroadcastSuppressionQuery array<string, never>
+ * @phpstan-type AddEmailBroadcastSuppressionBody array{
+ *   email: string,
+ * }
+ * @phpstan-type AddEmailBroadcastSuppressionData EmailBroadcastSuppression
+ * @phpstan-type AddEmailBroadcastSuppressionMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type RemoveEmailBroadcastSuppressionQuery array<string, never>
+ * @phpstan-type RemoveEmailBroadcastSuppressionData array{
+ *   id?: string,
+ *   email?: string,
+ *   removed?: bool,
+ * }
+ * @phpstan-type RemoveEmailBroadcastSuppressionMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type GetEmailBroadcastQuery array<string, never>
+ * @phpstan-type GetEmailBroadcastData EmailBroadcast
+ * @phpstan-type GetEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type UpdateEmailBroadcastQuery array<string, never>
+ * @phpstan-type UpdateEmailBroadcastBody EmailBroadcastInput
+ * @phpstan-type UpdateEmailBroadcastData EmailBroadcast
+ * @phpstan-type UpdateEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type DeleteEmailBroadcastQuery array<string, never>
+ * @phpstan-type DeleteEmailBroadcastData array{
+ *   id?: string,
+ *   deleted?: bool,
+ * }
+ * @phpstan-type DeleteEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type SendEmailBroadcastTestQuery array<string, never>
+ * @phpstan-type SendEmailBroadcastTestBody array{
+ *   emails: list<string>,
+ * }
+ * @phpstan-type SendEmailBroadcastTestData array{
+ *   results?: list<array{
+ *     email?: string,
+ *     sent?: bool,
+ *     error?: string|null,
+ *   }>,
+ * }
+ * @phpstan-type SendEmailBroadcastTestMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type SendEmailBroadcastQuery array<string, never>
+ * @phpstan-type SendEmailBroadcastBody array{
+ *   scheduled_at?: string|null,
+ * }
+ * @phpstan-type SendEmailBroadcastData EmailBroadcast
+ * @phpstan-type SendEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type UnscheduleEmailBroadcastQuery array<string, never>
+ * @phpstan-type UnscheduleEmailBroadcastData EmailBroadcast
+ * @phpstan-type UnscheduleEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type PauseEmailBroadcastQuery array<string, never>
+ * @phpstan-type PauseEmailBroadcastData EmailBroadcast
+ * @phpstan-type PauseEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ResumeEmailBroadcastQuery array<string, never>
+ * @phpstan-type ResumeEmailBroadcastData EmailBroadcast
+ * @phpstan-type ResumeEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type CancelEmailBroadcastQuery array<string, never>
+ * @phpstan-type CancelEmailBroadcastData EmailBroadcast
+ * @phpstan-type CancelEmailBroadcastMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ListEmailBroadcastRecipientsQuery array{
+ *   status?: 'pending'|'sending'|'sent'|'delivered'|'bounced'|'complained'|'failed'|'skipped',
+ *   search?: string,
+ *   page?: int,
+ *   per_page?: int,
+ * }
+ * @phpstan-type ListEmailBroadcastRecipientsData list<EmailBroadcastRecipient>
+ * @phpstan-type ListEmailBroadcastRecipientsItem EmailBroadcastRecipient
+ * @phpstan-type ListEmailBroadcastRecipientsMeta array{
+ *   request_id: string,
+ *   pagination: Pagination,
  * }
  */
 final class ApiTypes

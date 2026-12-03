@@ -58,7 +58,7 @@ def fail(status: int, code: str) -> dict[str, Any]:
 
 RESOURCES = [
     "me", "channels", "endpoints", "template_variables", "messages", "contacts",
-    "contact_groups", "pipelines", "leads", "broadcasts", "followups", "webhooks",
+    "contact_groups", "pipelines", "leads", "broadcasts", "email_broadcasts", "followups", "webhooks",
 ]
 
 

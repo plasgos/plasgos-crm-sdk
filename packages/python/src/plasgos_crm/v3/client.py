@@ -14,6 +14,7 @@ from .resources import (
     ChannelsResource,
     ContactGroupsResource,
     ContactsResource,
+    EmailBroadcastsResource,
     EndpointsResource,
     FollowupsResource,
     LeadsResource,
@@ -101,6 +102,7 @@ class Client:
         self.pipelines = PipelinesResource(self._http)
         self.leads = LeadsResource(self._http)
         self.broadcasts = BroadcastsResource(self._http)
+        self.email_broadcasts = EmailBroadcastsResource(self._http)
         self.followups = FollowupsResource(self._http)
         self.webhooks = WebhooksResource(self._http)
 

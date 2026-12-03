@@ -280,7 +280,7 @@ class Message(TypedDict):
     created_at: str
     #: Waktu perubahan status terakhir yang tercatat.
     timestamp: Optional[str]
-    email: MessageEmail
+    email: Optional[MessageEmail]
 
 
 class ContactInput(TypedDict, total=False):
@@ -594,7 +594,7 @@ class WebhookEvent(TypedDict):
     type: WebhookEventType
     api_version: Literal["v3"]
     created_at: str
-    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced).
+    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed).
     data: Dict[str, Any]
 
 
@@ -734,6 +734,212 @@ class EmailMessageBounced(TypedDict):
     #: Alamat sudah masuk daftar blokir.
     suppressed: Literal[True]
     occurred_at: Optional[str]
+
+
+class _EmailBroadcastAudienceRequired(TypedDict):
+    type: Literal["groups", "labels", "segment", "contacts", "all"]
+
+
+class EmailBroadcastAudience(_EmailBroadcastAudienceRequired, total=False):
+    #: id grup/label (≤ 20) atau kontak (≤ 1000) sesuai `type`
+    ids: List[str]
+    segment_id: Optional[str]
+    #: anggota grup ini tidak dikirimi
+    exclude_group_ids: List[str]
+
+
+class EmailBroadcastStats(TypedDict, total=False):
+    """`sent` = diterima penyedia (termasuk yang kemudian delivered/bounced/complained). `opened` bisa lebih tinggi dari sebenarnya karena pemuat gambar otomatis (Apple Mail Privacy Protection)."""
+
+    total: int
+    pending: int
+    sent: int
+    delivered: int
+    failed: int
+    bounced: int
+    complained: int
+    skipped: int
+    opened: int
+    clicked: int
+    unsubscribed: int
+    #: persen terhadap `sent` (2 desimal)
+    open_rate: float
+    #: persen terhadap `sent` (2 desimal)
+    click_rate: float
+    #: persen terhadap `sent` (2 desimal)
+    bounce_rate: float
+    #: persen terhadap `sent` (2 desimal)
+    unsubscribe_rate: float
+
+
+class EmailBroadcastInputTracking(TypedDict, total=False):
+    """bawaan keduanya aktif"""
+
+    opens: bool
+    clicks: bool
+
+
+class EmailBroadcastInput(TypedDict, total=False):
+    name: str
+    #: kotak masuk pengirim (`mbx_…`) yang layak — lihat `GET /email-broadcasts/senders`
+    endpoint_id: Optional[str]
+    #: satu baris; personalisasi `{{first_name}}` / `{{first_name | "Kak"}}`
+    subject: str
+    preheader: str
+    #: Markdown (tebal, miring, daftar, tautan https), maks. 64 KB. Kunci personalisasi: first_name, name, email, phone_number, company.
+    body: str
+    audience: Optional[EmailBroadcastAudience]
+    #: bawaan keduanya aktif
+    tracking: EmailBroadcastInputTracking
+
+
+class EmailBroadcastWaiting(TypedDict, total=False):
+    """Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`."""
+
+    reason: Literal["sender_minute_limit", "sender_daily_limit", "provider_daily_limit", "plan_daily_limit", "platform_paused", "retry"]
+    until: Optional[str]
+
+
+class EmailBroadcastSender2(TypedDict, total=False):
+    """dibekukan saat kirim"""
+
+    address: str
+    name: Optional[str]
+
+
+class EmailBroadcastTracking(TypedDict, total=False):
+    opens: bool
+    clicks: bool
+
+
+class EmailBroadcast(TypedDict, total=False):
+    id: str
+    name: str
+    status: EmailBroadcastStatus
+    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed"]
+    #: Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`.
+    waiting: Optional[EmailBroadcastWaiting]
+    endpoint_id: Optional[str]
+    #: dibekukan saat kirim
+    sender: Optional[EmailBroadcastSender2]
+    subject: str
+    tracking: EmailBroadcastTracking
+    stats: EmailBroadcastStats
+    source: Literal["dashboard", "api"]
+    scheduled_at: Optional[str]
+    started_at: Optional[str]
+    completed_at: Optional[str]
+    cancelled_at: Optional[str]
+    created_at: str
+    updated_at: str
+    preheader: str
+    body: str
+    audience: Optional[EmailBroadcastAudience]
+
+
+class EmailBroadcastSummaryWaiting(TypedDict, total=False):
+    """Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`."""
+
+    reason: Literal["sender_minute_limit", "sender_daily_limit", "provider_daily_limit", "plan_daily_limit", "platform_paused", "retry"]
+    until: Optional[str]
+
+
+class EmailBroadcastSummarySender(TypedDict, total=False):
+    """dibekukan saat kirim"""
+
+    address: str
+    name: Optional[str]
+
+
+class EmailBroadcastSummaryTracking(TypedDict, total=False):
+    opens: bool
+    clicks: bool
+
+
+class EmailBroadcastSummary(TypedDict, total=False):
+    """Bentuk daftar — tanpa preheader, isi, dan audiens lengkap."""
+
+    id: str
+    name: str
+    status: EmailBroadcastStatus
+    status_reason: Literal[None, "manual", "bounce_rate", "complaint_rate", "sender_unavailable", "audience_empty", "prepare_failed"]
+    #: Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`.
+    waiting: Optional[EmailBroadcastSummaryWaiting]
+    endpoint_id: Optional[str]
+    #: dibekukan saat kirim
+    sender: Optional[EmailBroadcastSummarySender]
+    subject: str
+    tracking: EmailBroadcastSummaryTracking
+    stats: EmailBroadcastStats
+    source: Literal["dashboard", "api"]
+    scheduled_at: Optional[str]
+    started_at: Optional[str]
+    completed_at: Optional[str]
+    cancelled_at: Optional[str]
+    created_at: str
+    updated_at: str
+    audience_type: Optional[str]
+
+
+class EmailBroadcastRecipientError(TypedDict, total=False):
+    code: str
+    detail: Optional[str]
+
+
+class EmailBroadcastRecipient(TypedDict, total=False):
+    id: str
+    contact_id: Optional[str]
+    email: str
+    name: Optional[str]
+    status: Literal["pending", "sending", "sent", "delivered", "bounced", "complained", "failed", "skipped"]
+    skip_reason: Literal[None, "no_email", "invalid_email", "duplicate", "not_contactable", "blocked", "unsubscribed", "excluded", "cancelled"]
+    error: Optional[EmailBroadcastRecipientError]
+    sent_at: Optional[str]
+    delivered_at: Optional[str]
+    opened_at: Optional[str]
+    clicked_at: Optional[str]
+    unsubscribed_at: Optional[str]
+    open_count: int
+    click_count: int
+
+
+class EmailBroadcastSenderLimits(TypedDict, total=False):
+    """batas kirim broadcast kotak masuk ini"""
+
+    per_day: int
+    per_minute: int
+
+
+class EmailBroadcastSender(TypedDict, total=False):
+    endpoint_id: str
+    address: str
+    display_name: Optional[str]
+    kind: Literal["platform", "forwarding", "gmail", "microsoft365"]
+    eligible: bool
+    reason: Literal[None, "mailbox_inactive", "platform_address", "domain_unverified", "provider_unavailable", "reauth_required", "mailbox_paused"]
+    #: penjelasan siap tampil bila tidak layak
+    reason_message: Optional[str]
+    #: batas kirim broadcast kotak masuk ini
+    limits: Optional[EmailBroadcastSenderLimits]
+
+
+class EmailBroadcastSuppression(TypedDict, total=False):
+    id: str
+    email: str
+    reason: Literal["unsubscribe", "complaint", "manual"]
+    broadcast_id: Optional[str]
+    contact_id: Optional[str]
+    created_at: str
+
+
+class EmailBroadcastUnsubscribed(TypedDict, total=False):
+    """Tanpa alamat email — ambil lewat `GET /contacts/{contact_id}`."""
+
+    broadcast_id: str
+    contact_id: Optional[str]
+    channel: Literal["email"]
+    email_domain: Optional[str]
+    unsubscribed_at: str
 
 
 class GetMeMeta(Meta):
@@ -1100,6 +1306,178 @@ class RotateWebhookSecretMeta(Meta):
     pass
 
 
+class ListEmailBroadcastsQuery(TypedDict, total=False):
+    """Query GET /email-broadcasts"""
+
+    status: EmailBroadcastStatus
+    #: cari nama
+    search: str
+    page: int
+    per_page: int
+
+
+class ListEmailBroadcastsMeta(Meta):
+    """meta GET /email-broadcasts"""
+
+    pagination: Pagination
+
+
+class CreateEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts"""
+
+    pass
+
+
+class ListEmailBroadcastSendersMeta(Meta):
+    """meta GET /email-broadcasts/senders"""
+
+    pass
+
+
+class EstimateEmailBroadcastAudienceBody(TypedDict):
+    audience: EmailBroadcastAudience
+
+
+class EstimateEmailBroadcastAudienceData(TypedDict, total=False):
+    estimated_total: int
+    max_recipients: int
+
+
+class EstimateEmailBroadcastAudienceMeta(Meta):
+    """meta POST /email-broadcasts/audience/estimate"""
+
+    pass
+
+
+class ListEmailBroadcastSuppressionsQuery(TypedDict, total=False):
+    """Query GET /email-broadcasts/suppressions"""
+
+    #: cari alamat
+    search: str
+    page: int
+    per_page: int
+
+
+class ListEmailBroadcastSuppressionsMeta(Meta):
+    """meta GET /email-broadcasts/suppressions"""
+
+    pagination: Pagination
+
+
+class AddEmailBroadcastSuppressionBody(TypedDict):
+    email: str
+
+
+class AddEmailBroadcastSuppressionMeta(Meta):
+    """meta POST /email-broadcasts/suppressions"""
+
+    pass
+
+
+class RemoveEmailBroadcastSuppressionData(TypedDict, total=False):
+    id: str
+    email: str
+    removed: bool
+
+
+class RemoveEmailBroadcastSuppressionMeta(Meta):
+    """meta DELETE /email-broadcasts/suppressions/{suppression_id}"""
+
+    pass
+
+
+class GetEmailBroadcastMeta(Meta):
+    """meta GET /email-broadcasts/{broadcast_id}"""
+
+    pass
+
+
+class UpdateEmailBroadcastMeta(Meta):
+    """meta PATCH /email-broadcasts/{broadcast_id}"""
+
+    pass
+
+
+class DeleteEmailBroadcastData(TypedDict, total=False):
+    id: str
+    deleted: bool
+
+
+class DeleteEmailBroadcastMeta(Meta):
+    """meta DELETE /email-broadcasts/{broadcast_id}"""
+
+    pass
+
+
+class SendEmailBroadcastTestBody(TypedDict):
+    emails: List[str]
+
+
+class SendEmailBroadcastTestDataResultsItem(TypedDict, total=False):
+    email: str
+    sent: bool
+    error: Optional[str]
+
+
+class SendEmailBroadcastTestData(TypedDict, total=False):
+    results: List[SendEmailBroadcastTestDataResultsItem]
+
+
+class SendEmailBroadcastTestMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/test"""
+
+    pass
+
+
+class SendEmailBroadcastBody(TypedDict, total=False):
+    scheduled_at: Optional[str]
+
+
+class SendEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/send"""
+
+    pass
+
+
+class UnscheduleEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/unschedule"""
+
+    pass
+
+
+class PauseEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/pause"""
+
+    pass
+
+
+class ResumeEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/resume"""
+
+    pass
+
+
+class CancelEmailBroadcastMeta(Meta):
+    """meta POST /email-broadcasts/{broadcast_id}/cancel"""
+
+    pass
+
+
+class ListEmailBroadcastRecipientsQuery(TypedDict, total=False):
+    """Query GET /email-broadcasts/{broadcast_id}/recipients"""
+
+    status: Literal["pending", "sending", "sent", "delivered", "bounced", "complained", "failed", "skipped"]
+    search: str
+    page: int
+    per_page: int
+
+
+class ListEmailBroadcastRecipientsMeta(Meta):
+    """meta GET /email-broadcasts/{broadcast_id}/recipients"""
+
+    pagination: Pagination
+
+
 Scope = Literal["account:read", "channels:read", "messages:read", "messages:write", "contacts:read", "contacts:write", "leads:read", "leads:write", "broadcasts:read", "broadcasts:write", "followups:read", "followups:write", "webhooks:manage"]
 ChannelName = Literal["whatsapp", "instagram", "messenger", "webchat", "email"]
 Transport = Literal["official", "unofficial"]
@@ -1108,10 +1486,11 @@ MessageStatus = Literal["pending", "sent", "delivered", "read", "failed"]
 Content = Union[ContentText, ContentMedia, ContentTemplate]
 BroadcastStatus = Literal["scheduled", "processing", "paused", "completed", "cancelled", "failed"]
 EnrollmentStatus = Literal["active", "completed", "stopped"]
-WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "webhook.test"]
+WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed", "webhook.test"]
 BroadcastRecipientStatus = Literal["pending", "sent", "delivered", "read", "failed", "cancelled"]
-WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced"]
-MessageEmail = Optional[MessageEmail]
+WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed"]
+EmailBroadcastStatus = Literal["draft", "scheduled", "sending", "paused", "completed", "cancelled", "failed"]
+CreateEmailBroadcastRequest = EmailBroadcastInput
 GetMeData = Me
 ListChannelsData = List[Channel]
 ListEndpointsData = List[Endpoint]
@@ -1158,3 +1537,21 @@ UnenrollFollowupData = Enrollment
 ListWebhooksData = List[WebhookSubscription]
 CreateWebhookBody = WebhookInput
 UpdateWebhookData = WebhookSubscription
+ListEmailBroadcastsData = List[EmailBroadcastSummary]
+ListEmailBroadcastsItem = EmailBroadcastSummary
+CreateEmailBroadcastBody = CreateEmailBroadcastRequest
+CreateEmailBroadcastData = EmailBroadcast
+ListEmailBroadcastSendersData = List[EmailBroadcastSender]
+ListEmailBroadcastSuppressionsData = List[EmailBroadcastSuppression]
+ListEmailBroadcastSuppressionsItem = EmailBroadcastSuppression
+AddEmailBroadcastSuppressionData = EmailBroadcastSuppression
+GetEmailBroadcastData = EmailBroadcast
+UpdateEmailBroadcastBody = EmailBroadcastInput
+UpdateEmailBroadcastData = EmailBroadcast
+SendEmailBroadcastData = EmailBroadcast
+UnscheduleEmailBroadcastData = EmailBroadcast
+PauseEmailBroadcastData = EmailBroadcast
+ResumeEmailBroadcastData = EmailBroadcast
+CancelEmailBroadcastData = EmailBroadcast
+ListEmailBroadcastRecipientsData = List[EmailBroadcastRecipient]
+ListEmailBroadcastRecipientsItem = EmailBroadcastRecipient

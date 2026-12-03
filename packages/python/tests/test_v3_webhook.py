@@ -82,3 +82,18 @@ def test_email_message_bounced_golden_vector() -> None:
     data = event["data"]
     assert (data["channel"], data["bounce_type"], data["suppressed"], data["recipients"][0]["address"]) == ("email", "permanent", True, "purchasing@pt-sejahtera.co.id")
 
+
+
+EMAIL_UNSUBSCRIBED = json.loads((Path(__file__).resolve().parents[3] / "docs" / "vectors-v3.json").read_text())["webhook"][2]
+
+
+def test_email_broadcast_unsubscribed_golden_vector() -> None:
+    """Broadcast email: ``email.broadcast.unsubscribed`` membawa domain, bukan alamat email."""
+    v = EMAIL_UNSUBSCRIBED
+    signed = Webhook.signature_headers(v["id"], v["timestamp"], v["body"], v["secret"])
+    assert signed["Plasgos-Webhook-Signature"] == v["signature"]
+    event = Webhook.verify(v["body"], signed, v["secret"], now=v["timestamp"])
+    assert event["type"] == WebhookEventType.EMAIL_BROADCAST_UNSUBSCRIBED
+    assert WebhookEventType.EMAIL_BROADCAST_COMPLETED == "email.broadcast.completed"
+    data = event["data"]
+    assert (data["channel"], data["email_domain"], "email" in data) == ("email", "pt-sejahtera.co.id", False)

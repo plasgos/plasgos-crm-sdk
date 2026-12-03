@@ -6,7 +6,7 @@ names, same parameters (``tests/test_v3_async.py`` checks the parity).
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional
 
 from . import types as _t
 from ._api_client import AsyncApiClient, QueryValue, RequestOptions, segment
@@ -24,6 +24,7 @@ __all__ = [
     "AsyncPipelinesResource",
     "AsyncLeadsResource",
     "AsyncBroadcastsResource",
+    "AsyncEmailBroadcastsResource",
     "AsyncFollowupsResource",
     "AsyncWebhooksResource",
 ]
@@ -161,6 +162,85 @@ class AsyncBroadcastsResource(_AsyncResource):
     async def cancel(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.CancelBroadcastData]:
         """Completed/cancelled → ``ConflictError`` ``broadcast_not_cancellable``."""
         return await self._http.request("POST", f"{_path('broadcasts', broadcast_id)}/cancel", None, {}, options=options)
+
+
+class AsyncEmailBroadcastsResource(_AsyncResource):
+    """``client.email_broadcasts`` — bulk email from a connected mailbox (``endpoint_id`` = ``mbx_…``).
+
+    Scopes ``broadcasts:read`` / ``broadcasts:write``; plan ``broadcast.send``. Flow: ``create`` a draft →
+    ``send_test`` → ``send`` (now or ``scheduled_at``) → watch ``get`` / ``recipients`` or the
+    ``email.broadcast.completed`` webhook. Unsubscribed, complained, hard-bounced, uncontactable and email-less
+    contacts are skipped automatically.
+    """
+
+    async def list(self, params: Optional[_t.ListEmailBroadcastsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncPage[_t.ListEmailBroadcastsItem]:
+        """``meta["entitled"] is False`` = plan without broadcasts (empty list, not an error)."""
+        return await self._http.request_page("/email-broadcasts", _query(params, kwargs), options)
+
+    async def senders(self, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.ListEmailBroadcastSendersData]:
+        """Mailboxes that may send, with eligibility (``sendable``, ``reason``) and sending limits."""
+        return await self._http.request("GET", "/email-broadcasts/senders", options=options)
+
+    async def estimate_audience(self, audience: _t.EmailBroadcastAudience, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.EstimateEmailBroadcastAudienceData]:
+        """Contact count before filtering (missing/duplicate/unsubscribed emails are removed when sending)."""
+        return await self._http.request("POST", "/email-broadcasts/audience/estimate", None, {"audience": audience}, options=options)
+
+    async def create(self, draft: _t.CreateEmailBroadcastBody, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.CreateEmailBroadcastData]:
+        """201 draft. ``name`` is required; everything else can be filled in later with ``update``."""
+        return await self._http.request("POST", "/email-broadcasts", None, draft, idempotency_key, options=options)
+
+    async def get(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.GetEmailBroadcastData]:
+        return await self._http.request("GET", _path("email-broadcasts", broadcast_id), options=options)
+
+    async def update(self, broadcast_id: str, changes: _t.UpdateEmailBroadcastBody, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.UpdateEmailBroadcastData]:
+        """Drafts and scheduled broadcasts only; otherwise ``ConflictError`` ``email_broadcast_not_editable``."""
+        return await self._http.request("PATCH", _path("email-broadcasts", broadcast_id), None, changes, options=options)
+
+    async def delete(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.DeleteEmailBroadcastData]:
+        """Drafts only."""
+        return await self._http.request("DELETE", _path("email-broadcasts", broadcast_id), options=options)
+
+    async def send_test(self, broadcast_id: str, emails: List[str], idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.SendEmailBroadcastTestData]:
+        """Sends the current draft to 1–5 addresses now (sample merge data); not counted in the daily quota."""
+        return await self._http.request(
+            "POST", f"{_path('email-broadcasts', broadcast_id)}/test", None, {"emails": list(emails)}, idempotency_key, options=options
+        )
+
+    async def send(self, broadcast_id: str, body: Optional[_t.SendEmailBroadcastBody] = None, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.SendEmailBroadcastData]:
+        """202. Without ``scheduled_at`` sending starts now; recipients are frozen and sent in the background."""
+        return await self._http.request(
+            "POST", f"{_path('email-broadcasts', broadcast_id)}/send", None, dict(body or {}), idempotency_key, options=options
+        )
+
+    async def unschedule(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.UnscheduleEmailBroadcastData]:
+        """Scheduled → draft."""
+        return await self._http.request("POST", f"{_path('email-broadcasts', broadcast_id)}/unschedule", None, {}, options=options)
+
+    async def pause(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.PauseEmailBroadcastData]:
+        return await self._http.request("POST", f"{_path('email-broadcasts', broadcast_id)}/pause", None, {}, options=options)
+
+    async def resume(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.ResumeEmailBroadcastData]:
+        return await self._http.request("POST", f"{_path('email-broadcasts', broadcast_id)}/resume", None, {}, options=options)
+
+    async def cancel(self, broadcast_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.CancelEmailBroadcastData]:
+        """Stops sending; unsent recipients are skipped. Finished → ``ConflictError`` ``email_broadcast_invalid_transition``."""
+        return await self._http.request("POST", f"{_path('email-broadcasts', broadcast_id)}/cancel", None, {}, options=options)
+
+    async def recipients(self, broadcast_id: str, params: Optional[_t.ListEmailBroadcastRecipientsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncPage[_t.ListEmailBroadcastRecipientsItem]:
+        """Per-recipient report: status, skip reason, opens and clicks."""
+        return await self._http.request_page(f"{_path('email-broadcasts', broadcast_id)}/recipients", _query(params, kwargs), options)
+
+    async def suppressions(self, params: Optional[_t.ListEmailBroadcastSuppressionsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncPage[_t.ListEmailBroadcastSuppressionsItem]:
+        """Addresses that never receive broadcast email (unsubscribed, complaint, hard bounce, manual)."""
+        return await self._http.request_page("/email-broadcasts/suppressions", _query(params, kwargs), options)
+
+    async def suppress(self, email: str, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.AddEmailBroadcastSuppressionData]:
+        """201 added; 200 when the address is already listed."""
+        return await self._http.request("POST", "/email-broadcasts/suppressions", None, {"email": email}, idempotency_key, options=options)
+
+    async def unsuppress(self, suppression_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.RemoveEmailBroadcastSuppressionData]:
+        """Lets the address receive broadcasts again — only at the request of its owner."""
+        return await self._http.request("DELETE", f"/email-broadcasts/suppressions/{segment(suppression_id)}", options=options)
 
 
 class AsyncFollowupsResource(_AsyncResource):

@@ -65,3 +65,17 @@ describe("email.message.bounced (E7c, docs/vectors-v3.json webhook[1])", () => {
     expect([data.channel, data.bounce_type, data.suppressed, data.recipients[0]!.address]).toEqual(["email", "permanent", true, "purchasing@pt-sejahtera.co.id"]);
   });
 });
+
+describe("email.broadcast.unsubscribed (docs/vectors-v3.json webhook[2])", () => {
+  const vector = vectors[2]!;
+  const headers = { "Plasgos-Webhook-Id": vector.id, "Plasgos-Webhook-Timestamp": String(vector.timestamp), "Plasgos-Webhook-Signature": vector.signature };
+
+  it("golden vector verifies; type constant & data without the address", () => {
+    expect(Webhook.signatureHeaders(vector.id, vector.timestamp, vector.body, vector.secret)["Plasgos-Webhook-Signature"]).toBe(vector.signature);
+    const event = Webhook.verify(vector.body, headers, vector.secret, { now: vector.timestamp });
+    expect(event.type).toBe(WebhookEventType.EMAIL_BROADCAST_UNSUBSCRIBED);
+    expect(WebhookEventType.EMAIL_BROADCAST_COMPLETED).toBe("email.broadcast.completed");
+    const data = event.data as Record<string, unknown>;
+    expect([data.channel, data.email_domain, "email" in data]).toEqual(["email", "pt-sejahtera.co.id", false]);
+  });
+});

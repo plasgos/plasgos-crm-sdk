@@ -30,6 +30,7 @@ Panduan memakai SDK resmi **2.x** untuk **API Integrasi v3** Plasgos CRM (`/api/
 | 11 | [Resep](./11-resep.md) | Toko online, formulir, sinkron bertahap, pengujian |
 | 12 | [Migrasi dari v1](./12-migrasi-dari-v1.md) | Padanan klien, metode, respons, webhook |
 | 13 | [Webchat — pelanggan login](./13-webchat.md) | Token identitas untuk widget chat website (`Webchat.signIdentity`) |
+| 14 | [Broadcast email](./14-broadcast-email.md) | Draf, kirim uji, kirim/jadwalkan, pantau, jeda/batal, daftar berhenti langganan |
 
 Referensi teknis:
 
@@ -58,6 +59,7 @@ Referensi teknis:
 | Kontak | `contacts`, `contactGroups` | `contacts`, `contact_groups` | `contacts:read` / `contacts:write` |
 | Pipeline & lead | `pipelines`, `leads` | `pipelines`, `leads` | `leads:read` / `leads:write` |
 | Broadcast | `broadcasts` | `broadcasts` | `broadcasts:read` / `broadcasts:write` |
+| Broadcast email | `emailBroadcasts` | `email_broadcasts` | `broadcasts:read` / `broadcasts:write` |
 | Followup | `followups` | `followups` | `followups:read` / `followups:write` |
 | Webhook | `webhooks` | `webhooks` | `webhooks:manage` |
 

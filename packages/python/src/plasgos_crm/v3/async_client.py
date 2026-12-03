@@ -15,6 +15,7 @@ from .async_resources import (
     AsyncChannelsResource,
     AsyncContactGroupsResource,
     AsyncContactsResource,
+    AsyncEmailBroadcastsResource,
     AsyncEndpointsResource,
     AsyncFollowupsResource,
     AsyncLeadsResource,
@@ -98,6 +99,7 @@ class AsyncClient:
         self.pipelines = AsyncPipelinesResource(self._http)
         self.leads = AsyncLeadsResource(self._http)
         self.broadcasts = AsyncBroadcastsResource(self._http)
+        self.email_broadcasts = AsyncEmailBroadcastsResource(self._http)
         self.followups = AsyncFollowupsResource(self._http)
         self.webhooks = AsyncWebhooksResource(self._http)
 

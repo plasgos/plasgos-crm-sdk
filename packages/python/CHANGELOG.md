@@ -3,7 +3,13 @@
 All notable changes to this package are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.1.0] - 2026-10-27
+## [Unreleased]
+
+### Added (email broadcast)
+- `client.email_broadcasts` (sync & async): bulk email from a connected mailbox (`endpoint_id` `mbx_…`) to groups, labels, a segment, chosen contacts or everyone — `list`, `senders`, `estimate_audience`, `create`, `get`, `update`, `delete`, `send_test`, `send` (202), `unschedule`, `pause`, `resume`, `cancel`, `recipients`, `suppressions`, `suppress`, `unsuppress`. Scopes `broadcasts:read` / `broadcasts:write`; plan `broadcast.send`. Types `EmailBroadcast*` generated from the contract.
+- Webhook events `email.broadcast.completed` (data `EmailBroadcast`) and `email.broadcast.unsubscribed` (data `EmailBroadcastUnsubscribed`, email domain only): `WebhookEventType.EMAIL_BROADCAST_COMPLETED` / `EMAIL_BROADCAST_UNSUBSCRIBED`; golden vector `webhook[2]` in `docs/vectors-v3.json`.
+- Error codes `email_broadcast_*` in the catalog.
+- Generated `types.py`: a nullable object schema (`MessageEmail`) is a class referenced as `Optional[...]`, no longer re-aliased onto itself (mypy `Cannot assign to a type`).
 
 ### API contract additions (email)
 - Channel `email` (tenant email inboxes, `endpoint_id` `mbx_…`) in `ChannelName`: `{channel: "email", external_id: "<address>"}` is the same as `{email: "<address>"}` (not endpoint-scoped). Sending to an email inbox creates a new contact for an unknown address.
@@ -11,6 +17,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - `Message.email` (`MessageEmail`: subject, thread_key, from, to, cc, sender_verified, auto_submitted) — `null` for other channels.
 - Webhook event `email.message.bounced` (`WebhookEventType.EMAIL_MESSAGE_BOUNCED`), data `EmailMessageBounced`; golden vector `webhook[1]` in `docs/vectors-v3.json` (and a signed email send in `request[]`).
 - Generated `types.py`: TypedDicts with a Python keyword field (`MessageEmail.from`) use the functional `TypedDict("…", {…})` form (generator fix).
+
+## [2.1.0] - 2026-10-27
 
 ### Added (webchat)
 - `Webchat.sign_identity(secret, identity, *, widget_id=None, ttl=3600)`: identity token (JWT HS256) for the website chat widget — the signed-in customer becomes a `verified` visitor. Claims in a fixed order so tokens are byte-identical across the three SDKs; golden vectors `webchat_identity[]` in `docs/vectors-v3.json`, cross-checked against the server verifier. `ttl` 1–86400 s (default 3600), random UUID `jti` (single use per visitor), optional `wid` binding. Optional `email_verified` (only `true`, only with `email`): the server links the visitor to an existing CRM contact by email only when the website itself verified the address.

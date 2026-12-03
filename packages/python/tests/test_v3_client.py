@@ -443,6 +443,59 @@ def test_resource_routes() -> None:
     assert "Idempotency-Key" not in c.requests[4].headers
 
 
+def test_email_broadcast_routes() -> None:
+    c = Harness([ok() for _ in range(18)])
+    eb = c.client.email_broadcasts
+    eb.list(status="sending", per_page=5)
+    eb.senders()
+    eb.estimate_audience({"type": "all"})
+    eb.create({"name": "Promo", "endpoint_id": "mbx_1"}, "eb-1")
+    eb.get("eb1")
+    eb.update("eb1", {"subject": "Halo"})
+    eb.delete("eb1")
+    eb.send_test("eb1", ["a@contoh.id"])
+    eb.send("eb1")
+    eb.send("eb1", {"scheduled_at": "2026-12-10T09:00:00+07:00"}, "eb-send-1")
+    eb.unschedule("eb1")
+    eb.pause("eb1")
+    eb.resume("eb1")
+    eb.cancel("eb1")
+    eb.recipients("eb1", status="bounced")
+    eb.suppressions(search="contoh")
+    eb.suppress("a@contoh.id")
+    eb.unsuppress("s/1")
+    B = "/api/v3/email-broadcasts"
+    assert [(r.method, r.url.raw_path.decode(), r.content.decode() or None) for r in c.requests] == [
+        ("GET", f"{B}?status=sending&per_page=5", None),
+        ("GET", f"{B}/senders", None),
+        ("POST", f"{B}/audience/estimate", '{"audience":{"type":"all"}}'),
+        ("POST", B, '{"name":"Promo","endpoint_id":"mbx_1"}'),
+        ("GET", f"{B}/eb1", None),
+        ("PATCH", f"{B}/eb1", '{"subject":"Halo"}'),
+        ("DELETE", f"{B}/eb1", None),
+        ("POST", f"{B}/eb1/test", '{"emails":["a@contoh.id"]}'),
+        ("POST", f"{B}/eb1/send", "{}"),
+        ("POST", f"{B}/eb1/send", '{"scheduled_at":"2026-12-10T09:00:00+07:00"}'),
+        ("POST", f"{B}/eb1/unschedule", "{}"),
+        ("POST", f"{B}/eb1/pause", "{}"),
+        ("POST", f"{B}/eb1/resume", "{}"),
+        ("POST", f"{B}/eb1/cancel", "{}"),
+        ("GET", f"{B}/eb1/recipients?status=bounced", None),
+        ("GET", f"{B}/suppressions?search=contoh", None),
+        ("POST", f"{B}/suppressions", '{"email":"a@contoh.id"}'),
+        ("DELETE", f"{B}/suppressions/s%2F1", None),
+    ]
+    assert c.requests[3].headers["Idempotency-Key"] == "eb-1"
+    assert c.requests[9].headers["Idempotency-Key"] == "eb-send-1"
+
+
+def test_finished_email_broadcast_cannot_be_cancelled() -> None:
+    c = Harness([fail(409, "email_broadcast_invalid_transition", "conflict")])
+    with pytest.raises(ConflictError) as caught:
+        c.client.email_broadcasts.cancel("eb1")
+    assert caught.value.error_code == "email_broadcast_invalid_transition"
+
+
 # ——— Content builders (SDK_SPEC §3.4) ———
 
 

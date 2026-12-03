@@ -446,7 +446,7 @@ export type Enrollment = {
   client_reference: string | null;
 };
 
-export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "webhook.test";
+export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed" | "webhook.test";
 
 export type WebhookInput = {
   /** Wajib https dan alamat publik (IP privat, localhost, `::ffff:`, CGNAT, dan hasil DNS ke alamat privat ditolak). Diperiksa lagi saat kirim. */
@@ -476,7 +476,7 @@ export type WebhookEvent = {
   type: WebhookEventType;
   api_version: "v3";
   created_at: string;
-  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced). */
+  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed). */
   data: Record<string, unknown>;
 };
 
@@ -497,7 +497,7 @@ export type RejectedRecipient = {
   message: string;
 };
 
-export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced";
+export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed";
 
 /** Data event `deal.won` / `deal.lost` (v3.0 belum punya endpoint deal). */
 export type DealEvent = {
@@ -601,6 +601,181 @@ export type EmailMessageBounced = {
   /** Alamat sudah masuk daftar blokir. */
   suppressed: true;
   occurred_at: string | null;
+};
+
+/** `sending` bisa sedang menunggu (lihat `waiting`); `paused` = dijeda manual atau otomatis (lihat `status_reason`). */
+export type EmailBroadcastStatus = "draft" | "scheduled" | "sending" | "paused" | "completed" | "cancelled" | "failed";
+
+export type EmailBroadcastAudience = {
+  type: "groups" | "labels" | "segment" | "contacts" | "all";
+  /** id grup/label (≤ 20) atau kontak (≤ 1000) sesuai `type` */
+  ids?: Array<string>;
+  segment_id?: string | null;
+  /** anggota grup ini tidak dikirimi */
+  exclude_group_ids?: Array<string>;
+};
+
+/** `sent` = diterima penyedia (termasuk yang kemudian delivered/bounced/complained). `opened` bisa lebih tinggi dari sebenarnya karena pemuat gambar otomatis (Apple Mail Privacy Protection). */
+export type EmailBroadcastStats = {
+  total?: number;
+  pending?: number;
+  sent?: number;
+  delivered?: number;
+  failed?: number;
+  bounced?: number;
+  complained?: number;
+  skipped?: number;
+  opened?: number;
+  clicked?: number;
+  unsubscribed?: number;
+  /** persen terhadap `sent` (2 desimal) */
+  open_rate?: number;
+  /** persen terhadap `sent` (2 desimal) */
+  click_rate?: number;
+  /** persen terhadap `sent` (2 desimal) */
+  bounce_rate?: number;
+  /** persen terhadap `sent` (2 desimal) */
+  unsubscribe_rate?: number;
+};
+
+export type EmailBroadcastInput = {
+  name?: string;
+  /** kotak masuk pengirim (`mbx_…`) yang layak — lihat `GET /email-broadcasts/senders` */
+  endpoint_id?: string | null;
+  /** satu baris; personalisasi `{{first_name}}` / `{{first_name | "Kak"}}` */
+  subject?: string;
+  preheader?: string;
+  /** Markdown (tebal, miring, daftar, tautan https), maks. 64 KB. Kunci personalisasi: first_name, name, email, phone_number, company. */
+  body?: string;
+  audience?: EmailBroadcastAudience | null;
+  /** bawaan keduanya aktif */
+  tracking?: {
+    opens?: boolean;
+    clicks?: boolean;
+  };
+};
+
+export type CreateEmailBroadcastRequest = EmailBroadcastInput & unknown;
+
+export type EmailBroadcast = {
+  id?: string;
+  name?: string;
+  status?: EmailBroadcastStatus;
+  status_reason?: null | "manual" | "bounce_rate" | "complaint_rate" | "sender_unavailable" | "audience_empty" | "prepare_failed";
+  /** Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`. */
+  waiting?: {
+    reason?: "sender_minute_limit" | "sender_daily_limit" | "provider_daily_limit" | "plan_daily_limit" | "platform_paused" | "retry";
+    until?: string | null;
+  } | null;
+  endpoint_id?: string | null;
+  /** dibekukan saat kirim */
+  sender?: {
+    address?: string;
+    name?: string | null;
+  } | null;
+  subject?: string;
+  tracking?: {
+    opens?: boolean;
+    clicks?: boolean;
+  };
+  stats?: EmailBroadcastStats;
+  source?: "dashboard" | "api";
+  scheduled_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  cancelled_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  preheader?: string;
+  body?: string;
+  audience?: EmailBroadcastAudience | null;
+};
+
+/** Bentuk daftar — tanpa preheader, isi, dan audiens lengkap. */
+export type EmailBroadcastSummary = {
+  id?: string;
+  name?: string;
+  status?: EmailBroadcastStatus;
+  status_reason?: null | "manual" | "bounce_rate" | "complaint_rate" | "sender_unavailable" | "audience_empty" | "prepare_failed";
+  /** Saat `sending`: pengiriman menunggu & lanjut otomatis pada `until`. */
+  waiting?: {
+    reason?: "sender_minute_limit" | "sender_daily_limit" | "provider_daily_limit" | "plan_daily_limit" | "platform_paused" | "retry";
+    until?: string | null;
+  } | null;
+  endpoint_id?: string | null;
+  /** dibekukan saat kirim */
+  sender?: {
+    address?: string;
+    name?: string | null;
+  } | null;
+  subject?: string;
+  tracking?: {
+    opens?: boolean;
+    clicks?: boolean;
+  };
+  stats?: EmailBroadcastStats;
+  source?: "dashboard" | "api";
+  scheduled_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  cancelled_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  audience_type?: string | null;
+};
+
+export type EmailBroadcastRecipient = {
+  id?: string;
+  contact_id?: string | null;
+  email?: string;
+  name?: string | null;
+  status?: "pending" | "sending" | "sent" | "delivered" | "bounced" | "complained" | "failed" | "skipped";
+  skip_reason?: null | "no_email" | "invalid_email" | "duplicate" | "not_contactable" | "blocked" | "unsubscribed" | "excluded" | "cancelled";
+  error?: {
+    code?: string;
+    detail?: string | null;
+  } | null;
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  opened_at?: string | null;
+  clicked_at?: string | null;
+  unsubscribed_at?: string | null;
+  open_count?: number;
+  click_count?: number;
+};
+
+export type EmailBroadcastSender = {
+  endpoint_id?: string;
+  address?: string;
+  display_name?: string | null;
+  kind?: "platform" | "forwarding" | "gmail" | "microsoft365";
+  eligible?: boolean;
+  reason?: null | "mailbox_inactive" | "platform_address" | "domain_unverified" | "provider_unavailable" | "reauth_required" | "mailbox_paused";
+  /** penjelasan siap tampil bila tidak layak */
+  reason_message?: string | null;
+  /** batas kirim broadcast kotak masuk ini */
+  limits?: {
+    per_day?: number;
+    per_minute?: number;
+  } | null;
+};
+
+export type EmailBroadcastSuppression = {
+  id?: string;
+  email?: string;
+  reason?: "unsubscribe" | "complaint" | "manual";
+  broadcast_id?: string | null;
+  contact_id?: string | null;
+  created_at?: string;
+};
+
+/** Tanpa alamat email — ambil lewat `GET /contacts/{contact_id}`. */
+export type EmailBroadcastUnsubscribed = {
+  broadcast_id?: string;
+  contact_id?: string | null;
+  channel?: "email";
+  email_domain?: string | null;
+  unsubscribed_at?: string;
 };
 
 /** Query, body, `data` dan `meta` respons sukses per operasi (operationId OpenAPI). */
@@ -980,5 +1155,173 @@ export interface Operations {
       previous_secret_expires_at: string;
     };
     meta: Meta;
+  };
+  /** GET /email-broadcasts */
+  listEmailBroadcasts: {
+    query: {
+      status?: EmailBroadcastStatus;
+      /** cari nama */
+      search?: string;
+      page?: number;
+      per_page?: number;
+    };
+    body: never;
+    data: Array<EmailBroadcastSummary>;
+    item: EmailBroadcastSummary;
+    meta: Meta & {
+      pagination: Pagination;
+    };
+  };
+  /** POST /email-broadcasts */
+  createEmailBroadcast: {
+    query: Record<string, never>;
+    body: CreateEmailBroadcastRequest;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** GET /email-broadcasts/senders */
+  listEmailBroadcastSenders: {
+    query: Record<string, never>;
+    body: never;
+    data: Array<EmailBroadcastSender>;
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/audience/estimate */
+  estimateEmailBroadcastAudience: {
+    query: Record<string, never>;
+    body: {
+      audience: EmailBroadcastAudience;
+    };
+    data: {
+      estimated_total?: number;
+      max_recipients?: number;
+    };
+    meta: Meta;
+  };
+  /** GET /email-broadcasts/suppressions */
+  listEmailBroadcastSuppressions: {
+    query: {
+      /** cari alamat */
+      search?: string;
+      page?: number;
+      per_page?: number;
+    };
+    body: never;
+    data: Array<EmailBroadcastSuppression>;
+    item: EmailBroadcastSuppression;
+    meta: Meta & {
+      pagination: Pagination;
+    };
+  };
+  /** POST /email-broadcasts/suppressions */
+  addEmailBroadcastSuppression: {
+    query: Record<string, never>;
+    body: {
+      email: string;
+    };
+    data: EmailBroadcastSuppression;
+    meta: Meta;
+  };
+  /** DELETE /email-broadcasts/suppressions/{suppression_id} */
+  removeEmailBroadcastSuppression: {
+    query: Record<string, never>;
+    body: never;
+    data: {
+      id?: string;
+      email?: string;
+      removed?: boolean;
+    };
+    meta: Meta;
+  };
+  /** GET /email-broadcasts/{broadcast_id} */
+  getEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** PATCH /email-broadcasts/{broadcast_id} */
+  updateEmailBroadcast: {
+    query: Record<string, never>;
+    body: EmailBroadcastInput;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** DELETE /email-broadcasts/{broadcast_id} */
+  deleteEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: {
+      id?: string;
+      deleted?: boolean;
+    };
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/test */
+  sendEmailBroadcastTest: {
+    query: Record<string, never>;
+    body: {
+      emails: Array<string>;
+    };
+    data: {
+      results?: Array<{
+        email?: string;
+        sent?: boolean;
+        error?: string | null;
+      }>;
+    };
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/send */
+  sendEmailBroadcast: {
+    query: Record<string, never>;
+    body: {
+      scheduled_at?: string | null;
+    };
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/unschedule */
+  unscheduleEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/pause */
+  pauseEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/resume */
+  resumeEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** POST /email-broadcasts/{broadcast_id}/cancel */
+  cancelEmailBroadcast: {
+    query: Record<string, never>;
+    body: never;
+    data: EmailBroadcast;
+    meta: Meta;
+  };
+  /** GET /email-broadcasts/{broadcast_id}/recipients */
+  listEmailBroadcastRecipients: {
+    query: {
+      status?: "pending" | "sending" | "sent" | "delivered" | "bounced" | "complained" | "failed" | "skipped";
+      search?: string;
+      page?: number;
+      per_page?: number;
+    };
+    body: never;
+    data: Array<EmailBroadcastRecipient>;
+    item: EmailBroadcastRecipient;
+    meta: Meta & {
+      pagination: Pagination;
+    };
   };
 }

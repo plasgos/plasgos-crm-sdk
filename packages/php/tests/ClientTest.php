@@ -302,7 +302,7 @@ final class ClientTest extends TestCase
                 $count++;
             }
         }
-        self::assertSame(35, $count);
+        self::assertSame(52, $count);
     }
 
     public function testTimeoutPerCallNeedsGuzzle(): void
@@ -442,6 +442,70 @@ final class ClientTest extends TestCase
         $this->client($http)->broadcasts->cancel('b1');
         self::assertSame('{}', (string) $http->lastRequest()->getBody());
         self::assertSame('/api/v3/broadcasts/b1/cancel', $http->lastRequest()->getUri()->getPath());
+    }
+
+    public function testEmailBroadcastRoutes(): void
+    {
+        $http = new RecordingClient(array_map(static fn () => self::ok(200, []), range(1, 18)));
+        $eb = $this->client($http)->emailBroadcasts;
+        $eb->list(['status' => 'sending', 'per_page' => 5]);
+        $eb->senders();
+        $eb->estimateAudience(['type' => 'all']);
+        $eb->create(['name' => 'Promo', 'endpoint_id' => 'mbx_1'], 'eb-1');
+        $eb->get('eb1');
+        $eb->update('eb1', ['subject' => 'Halo']);
+        $eb->delete('eb1');
+        $eb->sendTest('eb1', ['a@contoh.id']);
+        $eb->send('eb1');
+        $eb->send('eb1', ['scheduled_at' => '2026-12-10T09:00:00+07:00'], 'eb-send-1');
+        $eb->unschedule('eb1');
+        $eb->pause('eb1');
+        $eb->resume('eb1');
+        $eb->cancel('eb1');
+        $eb->recipients('eb1', ['status' => 'bounced']);
+        $eb->suppressions(['search' => 'contoh']);
+        $eb->suppress('a@contoh.id');
+        $eb->unsuppress('s/1');
+
+        $b = '/api/v3/email-broadcasts';
+        $seen = array_map(static function (RequestInterface $r): array {
+            $query = $r->getUri()->getQuery();
+            $body = (string) $r->getBody();
+            return [$r->getMethod(), $r->getUri()->getPath() . ($query !== '' ? '?' . $query : ''), $body === '' ? null : $body];
+        }, $http->requests);
+        self::assertSame([
+            ['GET', "$b?status=sending&per_page=5", null],
+            ['GET', "$b/senders", null],
+            ['POST', "$b/audience/estimate", '{"audience":{"type":"all"}}'],
+            ['POST', $b, '{"name":"Promo","endpoint_id":"mbx_1"}'],
+            ['GET', "$b/eb1", null],
+            ['PATCH', "$b/eb1", '{"subject":"Halo"}'],
+            ['DELETE', "$b/eb1", null],
+            ['POST', "$b/eb1/test", '{"emails":["a@contoh.id"]}'],
+            ['POST', "$b/eb1/send", '{}'],
+            ['POST', "$b/eb1/send", '{"scheduled_at":"2026-12-10T09:00:00+07:00"}'],
+            ['POST', "$b/eb1/unschedule", '{}'],
+            ['POST', "$b/eb1/pause", '{}'],
+            ['POST', "$b/eb1/resume", '{}'],
+            ['POST', "$b/eb1/cancel", '{}'],
+            ['GET', "$b/eb1/recipients?status=bounced", null],
+            ['GET', "$b/suppressions?search=contoh", null],
+            ['POST', "$b/suppressions", '{"email":"a@contoh.id"}'],
+            ['DELETE', "$b/suppressions/s%2F1", null],
+        ], $seen);
+        self::assertSame('eb-1', $http->requests[3]->getHeaderLine('Idempotency-Key'));
+        self::assertSame('eb-send-1', $http->requests[9]->getHeaderLine('Idempotency-Key'));
+    }
+
+    public function testFinishedEmailBroadcastCannotBeCancelled(): void
+    {
+        $http = new RecordingClient([self::error(409, 'email_broadcast_invalid_transition', 'conflict')]);
+        try {
+            $this->client($http)->emailBroadcasts->cancel('eb1');
+            self::fail('ConflictException expected');
+        } catch (ConflictException $e) {
+            self::assertSame('email_broadcast_invalid_transition', $e->errorCode);
+        }
     }
 
     public function testRejectsMissingCredentials(): void

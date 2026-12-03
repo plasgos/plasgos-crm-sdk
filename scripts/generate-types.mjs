@@ -219,7 +219,11 @@ class PyEmitter {
   type(input, hint) {
     const schema = typed(input);
     if (!schema || Object.keys(schema).length === 0) return "Any";
-    if (schema.$ref) return refName(schema.$ref);
+    if (schema.$ref) {
+      // Skema komponen objek yang nullable (mis. `MessageEmail`) ditulis sebagai kelas; `null`-nya ada di rujukan.
+      const target = deref(schema);
+      return isObjectSchema(target) && typesOf(target).includes("null") ? `Optional[${refName(schema.$ref)}]` : refName(schema.$ref);
+    }
     if ("const" in schema) return `Literal[${py(schema.const)}]`;
     if (schema.enum) return `Literal[${schema.enum.map(py).join(", ")}]`;
     if (schema.oneOf || schema.anyOf) {
@@ -369,7 +373,8 @@ function renderPy(ops) {
     emitter.done.add(target);
     emitter.names.delete(target);
     const type = emitter.type(schema, target);
-    if (type !== target) aliases.push(`${target} = ${type}`);
+    // `Optional[X]` dengan X kelas skema itu sendiri: kelasnya sudah ada, alias akan menimpanya (galat mypy).
+    if (type !== target && type !== `Optional[${target}]`) aliases.push(`${target} = ${type}`);
   }
   for (const op of ops) {
     const base = pascal(op.id);

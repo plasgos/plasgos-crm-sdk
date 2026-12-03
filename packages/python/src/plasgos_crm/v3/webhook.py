@@ -41,6 +41,8 @@ class WebhookEventType:
     FOLLOWUP_ENROLLMENT_STOPPED = "followup.enrollment.stopped"
     WEBCHAT_VISITOR_IDENTIFIED = "webchat.visitor.identified"
     EMAIL_MESSAGE_BOUNCED = "email.message.bounced"
+    EMAIL_BROADCAST_COMPLETED = "email.broadcast.completed"
+    EMAIL_BROADCAST_UNSUBSCRIBED = "email.broadcast.unsubscribed"
     WEBHOOK_TEST = "webhook.test"
 
 

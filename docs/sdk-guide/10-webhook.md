@@ -38,6 +38,8 @@ Aturan: URL wajib `https` dan beralamat publik; maks. 5 langganan per tenant. `u
 | `followup.enrollment.completed`, `followup.enrollment.stopped` | pendaftaran followup selesai / dihentikan |
 | `webchat.visitor.identified` | pengunjung widget chat website mengisi formulir perkenalan (`contact_provided`) atau terverifikasi (login website / kode email) |
 | `email.message.bounced` | email keluar ditolak PERMANEN server penerima — `data`: `message_id`, `conversation_id`, `contact_id`, `endpoint_id`, `recipients[]` (`address`, `detail`), `suppressed: true`. Alamatnya masuk daftar blokir; perbaiki alamat kontak sebelum mengirim lagi |
+| `email.broadcast.completed` | broadcast email selesai — `data` = bentuk `emailBroadcasts.get` (status, statistik) |
+| `email.broadcast.unsubscribed` | penerima broadcast email berhenti berlangganan — `data`: `broadcast_id`, `contact_id`, `channel: "email"`, `email_domain`, `unsubscribed_at` (tanpa alamat; ambil lewat `contacts.get`) |
 | `webhook.test` | dari `webhooks.test(id)` |
 
 Bentuk event: `{ id, type, api_version: "v3", created_at, data }` — `data` berbentuk sama dengan

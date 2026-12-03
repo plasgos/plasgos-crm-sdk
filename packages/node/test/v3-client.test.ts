@@ -348,6 +348,49 @@ describe("construction", () => {
   });
 });
 
+describe("emailBroadcasts (SDK_SPEC §3)", () => {
+  const B = "https://crm.example/api/v3/email-broadcasts";
+  const calls: Array<[string, (c: Client) => Promise<unknown>, string, string, string | null]> = [
+    ["list", (c) => c.emailBroadcasts.list({ status: "sending", per_page: 5 }), "GET", `${B}?status=sending&per_page=5`, null],
+    ["senders", (c) => c.emailBroadcasts.senders(), "GET", `${B}/senders`, null],
+    ["estimateAudience", (c) => c.emailBroadcasts.estimateAudience({ type: "all" }), "POST", `${B}/audience/estimate`, '{"audience":{"type":"all"}}'],
+    ["create", (c) => c.emailBroadcasts.create({ name: "Promo", endpoint_id: "mbx_1" }, "eb-1"), "POST", B, '{"name":"Promo","endpoint_id":"mbx_1"}'],
+    ["get", (c) => c.emailBroadcasts.get("eb1"), "GET", `${B}/eb1`, null],
+    ["update", (c) => c.emailBroadcasts.update("eb1", { subject: "Halo" }), "PATCH", `${B}/eb1`, '{"subject":"Halo"}'],
+    ["delete", (c) => c.emailBroadcasts.delete("eb1"), "DELETE", `${B}/eb1`, null],
+    ["sendTest", (c) => c.emailBroadcasts.sendTest("eb1", ["a@contoh.id"]), "POST", `${B}/eb1/test`, '{"emails":["a@contoh.id"]}'],
+    ["send now", (c) => c.emailBroadcasts.send("eb1"), "POST", `${B}/eb1/send`, "{}"],
+    ["send scheduled", (c) => c.emailBroadcasts.send("eb1", { scheduled_at: "2026-12-10T09:00:00+07:00" }), "POST", `${B}/eb1/send`, '{"scheduled_at":"2026-12-10T09:00:00+07:00"}'],
+    ["unschedule", (c) => c.emailBroadcasts.unschedule("eb1"), "POST", `${B}/eb1/unschedule`, "{}"],
+    ["pause", (c) => c.emailBroadcasts.pause("eb1"), "POST", `${B}/eb1/pause`, "{}"],
+    ["resume", (c) => c.emailBroadcasts.resume("eb1"), "POST", `${B}/eb1/resume`, "{}"],
+    ["cancel", (c) => c.emailBroadcasts.cancel("eb1"), "POST", `${B}/eb1/cancel`, "{}"],
+    ["recipients", (c) => c.emailBroadcasts.recipients("eb1", { status: "bounced" }), "GET", `${B}/eb1/recipients?status=bounced`, null],
+    ["suppressions", (c) => c.emailBroadcasts.suppressions({ search: "contoh" }), "GET", `${B}/suppressions?search=contoh`, null],
+    ["suppress", (c) => c.emailBroadcasts.suppress("a@contoh.id"), "POST", `${B}/suppressions`, '{"email":"a@contoh.id"}'],
+    ["unsuppress", (c) => c.emailBroadcasts.unsuppress("s/1"), "DELETE", `${B}/suppressions/s%2F1`, null],
+  ];
+
+  it.each(calls)("%s → method, path & body", async (_name, call, method, url, body) => {
+    const { client: c, requests } = client([ok([])]);
+    await call(c);
+    expect([requests[0]!.method, requests[0]!.url]).toEqual([method, url]);
+    expect(requests[0]!.body || null).toBe(body);
+  });
+
+  it("create & send carry the idempotency key; a finished broadcast cannot be cancelled", async () => {
+    const { client: c, requests } = client([
+      { status: 202, body: { success: true, message: "Broadcast email mulai dikirim", data: { id: "eb1", status: "sending" }, meta: {} } },
+      fail(409, "email_broadcast_invalid_transition", "conflict"),
+    ]);
+    const sent = await c.emailBroadcasts.send("eb1", {}, "eb-send-1");
+    expect([sent.httpStatus, sent.data.status, requests[0]!.headers["Idempotency-Key"]]).toEqual([202, "sending", "eb-send-1"]);
+    const error = await c.emailBroadcasts.cancel("eb1").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({ errorCode: "email_broadcast_invalid_transition" });
+  });
+});
+
 describe("tipe mengikuti OpenAPI (diperiksa tsc)", () => {
   it("data, meta, item halaman, query & body bertipe per operasi", () => {
     const c = new Client("ak", "sk", { baseUrl: "https://crm.example" });
@@ -362,5 +405,8 @@ describe("tipe mengikuti OpenAPI (diperiksa tsc)", () => {
     // Builder template diterima di body pesan & broadcast.
     expectTypeOf(Content.template("tpl")).toMatchTypeOf<Parameters<typeof c.messages.send>[0]["content"]>();
     expectTypeOf(Content.template("tpl")).toMatchTypeOf<Parameters<typeof c.broadcasts.create>[0]["content"]>();
+    expectTypeOf<Data<typeof c.emailBroadcasts.get>["status"]>().toEqualTypeOf<Types.EmailBroadcastStatus | undefined>();
+    expectTypeOf<Awaited<ReturnType<typeof c.emailBroadcasts.recipients>>>().toEqualTypeOf<Page<Types.EmailBroadcastRecipient>>();
+    expectTypeOf<Parameters<typeof c.emailBroadcasts.estimateAudience>[0]>().toEqualTypeOf<Types.EmailBroadcastAudience>();
   });
 });

@@ -3,13 +3,20 @@
 All notable changes to this package are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.1.0] - 2026-10-27
+## [Unreleased]
+
+### Added (email broadcast)
+- `client.emailBroadcasts`: bulk email from a connected mailbox (`endpoint_id` `mbx_…`) to groups, labels, a segment, chosen contacts or everyone — `list`, `senders`, `estimateAudience`, `create`, `get`, `update`, `delete`, `sendTest`, `send` (202), `unschedule`, `pause`, `resume`, `cancel`, `recipients`, `suppressions`, `suppress`, `unsuppress`. Scopes `broadcasts:read` / `broadcasts:write`; plan `broadcast.send`. Types `EmailBroadcast*` generated from the contract.
+- Webhook events `email.broadcast.completed` (data `EmailBroadcast`) and `email.broadcast.unsubscribed` (data `EmailBroadcastUnsubscribed`, email domain only): `WebhookEventType.EMAIL_BROADCAST_COMPLETED` / `EMAIL_BROADCAST_UNSUBSCRIBED`; golden vector `webhook[2]` in `docs/vectors-v3.json`.
+- Error codes `email_broadcast_*` in the catalog.
 
 ### API contract additions (email)
 - Channel `email` (tenant email inboxes, `endpoint_id` `mbx_…`) in `ChannelName`: `{channel: "email", external_id: "<address>"}` is the same as `{email: "<address>"}` (not endpoint-scoped). Sending to an email inbox creates a new contact for an unknown address.
 - `channel_options` on `messages.send`: `subject` (required for email — every send is a NEW email/thread), `cc`, `bcc`, `include_signature` (type `EmailChannelOptions`). Rule violations → `422 channel_options_invalid` with `fields` `channel_options.<field>`; suppressed address → `422 recipient_suppressed`. New error codes in the catalog: `channel_options_invalid`, `channel_options_unsupported`, `recipient_address_invalid`, `recipient_suppressed`.
 - `Message.email` (`MessageEmail`: subject, thread_key, from, to, cc, sender_verified, auto_submitted) — `null` for other channels.
 - Webhook event `email.message.bounced` (`WebhookEventType.EMAIL_MESSAGE_BOUNCED`), data `EmailMessageBounced`; golden vector `webhook[1]` in `docs/vectors-v3.json` (and a signed email send in `request[]`).
+
+## [2.1.0] - 2026-10-27
 
 ### Added (webchat)
 - `Webchat.signIdentity(secret, identity, { widgetId?, ttl? })`: identity token (JWT HS256) for the website chat widget — the signed-in customer becomes a `verified` visitor. Claims in a fixed order so tokens are byte-identical across the three SDKs; golden vectors `webchat_identity[]` in `docs/vectors-v3.json`, cross-checked against the server verifier. `ttl` 1–86400 s (default 3600), random UUID `jti` (single use per visitor), optional `wid` binding. Optional `email_verified` (only `true`, only with `email`): the server links the visitor to an existing CRM contact by email only when the website itself verified the address.
