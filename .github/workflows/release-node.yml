@@ -1,24 +1,61 @@
 name: release-node
 
-# Publishes packages/node to npm when a tag like `node-v1.2.3` is pushed.
+# Publishes packages/node to npm automatically after a push to main, when the release gate says so:
+# CHANGELOG has a dated entry "## [X.Y.Z] - YYYY-MM-DD" for the version in package.json, every
+# version file agrees, and X.Y.Z is not on npm yet. Then it tags the commit node-vX.Y.Z.
+# Runbook (Indonesian): docs/DEPLOY.md. Gate: scripts/release-gate.mjs.
+#
 # Requirements: npm Trusted Publishing for this repo + workflow (npmjs.com → package → Settings →
-# Trusted Publisher: plasgos / plasgos-crm-sdk / release-node.yml). No token: npm classic tokens were
+# Trusted Publisher: plasgos / plasgos-crm-sdk / release-node.yml, allowed action "npm publish").
+# Keep this file name: the trusted publisher is bound to it. No token: npm classic tokens were
 # revoked on 2025-12-09. Trusted publishing needs Node ≥ 22.14 and npm CLI ≥ 11.5.1.
 on:
   push:
-    tags: ["node-v*"]
+    branches: [main]
+    paths:
+      - "packages/node/**"
+      - "openapi/openapi-v3.json"
+      - "docs/vectors.json"
+      - "docs/vectors-v3.json"
+      - "scripts/release-gate.mjs"
+      - "scripts/generate-types.mjs"
+      - ".github/workflows/release-node.yml"
+  workflow_dispatch: # re-check main by hand (e.g. after a registry outage); the gate stays in charge
+
+concurrency:
+  group: release-node
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write # trusted publishing (provenance is attached automatically)
-
-defaults:
-  run:
-    working-directory: packages/node
 
 jobs:
-  publish:
+  gate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test scripts/release-gate.test.mjs
+      - id: gate
+        run: node scripts/release-gate.mjs node
+
+  publish:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing (provenance is attached automatically)
+    defaults:
+      run:
+        working-directory: packages/node
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,14 +78,31 @@ jobs:
       - name: Tipe sinkron dengan openapi-v3.json
         run: node ../../scripts/generate-types.mjs --check
 
-      - name: Verify tag matches package.json and SDK_VERSION
+      - name: Built SDK_VERSION equals the gate version
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#node-v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          SDK_VERSION="$(node -p "require('./dist/index.cjs').SDK_VERSION")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ] || [ "$TAG_VERSION" != "$SDK_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME -> $TAG_VERSION, package.json $PKG_VERSION, SDK_VERSION $SDK_VERSION" >&2
+          BUILT="$(node -p "require('./dist/index.cjs').SDK_VERSION")"
+          if [ "$BUILT" != "$VERSION" ]; then
+            echo "dist SDK_VERSION $BUILT != $VERSION" >&2
             exit 1
           fi
 
       - run: npm publish --access public
+
+  tag:
+    needs: [gate, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release tag
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag ${{ needs.gate.outputs.tag }}
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists"; exit 0
+          fi
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"

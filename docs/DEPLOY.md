@@ -1,12 +1,11 @@
 # Deploy SDK Plasgos CRM — npm · Packagist · PyPI
 
-Panduan langkah demi langkah menerbitkan SDK ke tiga registry dari repo ini. Referensi teknis singkat
-(berkas yang dinaikkan, isi workflow) ada di [RELEASING.md](./RELEASING.md); panduan npm lengkap di
-[PUBLISHING_NPM.md](./PUBLISHING_NPM.md).
+Panduan menerbitkan SDK ke tiga registry dari repo ini. Referensi teknis singkat ada di
+[RELEASING.md](./RELEASING.md); panduan npm lengkap di [PUBLISHING_NPM.md](./PUBLISHING_NPM.md).
 
-> Versi yang sudah terbit di npm, PyPI, dan Packagist **tidak bisa ditimpa atau dipakai ulang**. Setiap
-> push tag rilis langsung memicu publish — baca bagian [Rilis versi baru](#2-rilis-versi-baru) sampai
-> habis sebelum mendorong tag pertama.
+> **Rilis berjalan otomatis setelah push ke `main`.** Tidak ada lagi push tag manual. Versi yang sudah
+> terbit di npm, PyPI, dan Packagist **tidak bisa ditimpa atau dipakai ulang** — memberi tanggal di
+> CHANGELOG sama dengan menekan tombol rilis.
 
 ---
 
@@ -17,17 +16,39 @@ Panduan langkah demi langkah menerbitkan SDK ke tiga registry dari repo ini. Ref
 | Registry | [npm](https://www.npmjs.com/package/plasgos-crm-sdk) | [Packagist](https://packagist.org/packages/plasgos/crm-sdk) | [PyPI](https://pypi.org/project/plasgos-crm-sdk/) |
 | Nama paket | `plasgos-crm-sdk` | `plasgos/crm-sdk` | `plasgos-crm-sdk` (modul `plasgos_crm`) |
 | Pasang | `npm install plasgos-crm-sdk` | `composer require plasgos/crm-sdk` | `pip install plasgos-crm-sdk` |
-| Tag rilis | `node-vX.Y.Z` | `php-vX.Y.Z` | `python-vX.Y.Z` |
 | Workflow | [`release-node.yml`](../.github/workflows/release-node.yml) | [`release-php.yml`](../.github/workflows/release-php.yml) | [`release-python.yml`](../.github/workflows/release-python.yml) |
+| Tag yang dibuat otomatis | `node-vX.Y.Z` | `php-vX.Y.Z` (+ `vX.Y.Z` di repo mirror) | `python-vX.Y.Z` |
 | Login ke registry | npm Trusted Publishing (OIDC, tanpa token) | deploy key ke repo mirror `plasgos/crm-sdk-php` | PyPI Trusted Publishing (OIDC, tanpa token) |
 
-Alurnya sama untuk ketiganya: **naikkan versi → commit → push → push tag**. Workflow rilis menjalankan
-seluruh test dan pemeriksaan versi dulu; publish hanya terjadi bila semuanya lulus.
+### Cara kerja
+
+Setiap push ke `main` yang menyentuh sebuah paket menjalankan workflow rilis paket itu. Langkah pertama
+adalah **gerbang rilis** ([`scripts/release-gate.mjs`](../scripts/release-gate.mjs)):
 
 ```
-push tag  ──►  test · lint · build · cek tag = versi di kode  ──►  publish ke registry
-                         (gagal di sini = tidak ada yang terbit)
+push ke main
+   │
+   ▼
+gerbang rilis ──► CHANGELOG punya "## [X.Y.Z] - YYYY-MM-DD" untuk versi di kode?
+   │                 tidak ─► selesai, tidak ada yang terbit (versi boleh "Unreleased" di main)
+   │                 ya
+   ├──► semua berkas versi sama?          tidak ─► run MERAH (perbaiki berkas versi)
+   ├──► X.Y.Z sudah ada di registry?      ya    ─► selesai (rilis ulang tidak mungkin)
+   ▼
+test · lint · build · cek tipe ──► publish ──► tag otomatis node-vX.Y.Z / php-vX.Y.Z / python-vX.Y.Z
+   (gagal di sini = tidak ada yang terbit)
 ```
+
+Jadi:
+
+- **Menaikkan versi saja tidak merilis.** Entri CHANGELOG yang masih `## [Unreleased]` atau tanpa
+  tanggal membuat gerbang berhenti dengan hijau.
+- **Rilis = memberi tanggal.** Commit yang mengubah `## [Unreleased]` menjadi `## [X.Y.Z] - YYYY-MM-DD`
+  (bersama kenaikan versi) lalu masuk `main` langsung menerbitkan paket itu.
+- **Aman diulang.** Versi yang sudah ada di registry dilewati; push berikutnya ke `main` tidak menerbitkan
+  ulang. Bila registry tidak bisa dicek, gerbang gagal (merah) dan tidak menebak.
+- **Per paket.** Node, PHP, dan Python punya gerbang sendiri. Tanggal hanya di CHANGELOG Node = hanya npm
+  yang terbit.
 
 ---
 
@@ -35,6 +56,16 @@ push tag  ──►  test · lint · build · cek tag = versi di kode  ──►
 
 Dikerjakan sekali per registry. Butuh akses **admin** ke organisasi GitHub `plasgos` (untuk secret,
 variable, environment, dan repo mirror) serta akun di masing-masing registry.
+
+### 1.0 GitHub (semua paket)
+
+1. **Izin tag.** Job `tag` mendorong tag rilis dengan `GITHUB_TOKEN` (izin `contents: write` diminta di
+   workflow). Bila repo atau organisasi memakai **Rulesets / Tag protection** untuk pola `node-v*`,
+   `php-v*`, `python-v*`, tambahkan **GitHub Actions** ke *bypass list*. Tanpa itu publish tetap berhasil,
+   hanya job `tag` yang merah (lihat [§4](#4-bila-ada-masalah)).
+2. **Perlindungan `main`** (disarankan): Settings → Branches/Rulesets → `main` → wajib lewat pull request
+   + status check `node`, `php`, `python`, `release-gate`. Karena merge ke `main` = rilis, review di PR
+   adalah tempat terakhir untuk menghentikan rilis yang salah.
 
 ### 1.1 npm
 
@@ -47,17 +78,23 @@ variable, environment, dan repo mirror) serta akun di masing-masing registry.
    | Repository | `plasgos-crm-sdk` |
    | Workflow filename | `release-node.yml` |
    | Environment name | *(kosong)* |
+   | Allowed actions | centang **`npm publish`** |
 
-3. Trusted publisher yang baru dibuat **harus dipakai publish dalam 2 hari**, atau kedaluwarsa dan
-   harus dibuat ulang — dorong tag `node-v…` segera setelah langkah ini.
+   Konfigurasi yang dibuat setelah 3 September 2026 bawaannya hanya mengizinkan `npm stage publish`.
+   Tanpa centang `npm publish`, job gagal di langkah terakhir dengan
+   `E403 … OIDC permission denied for this action`.
+
+3. Trusted publisher yang baru dibuat **harus dipakai publish dalam 2 hari**, atau kedaluwarsa dan harus
+   dibuat ulang.
 4. Setelah publish pertama lewat CI berhasil: **Settings → Publishing access → Require two-factor
    authentication and disallow tokens**.
 
 Catatan:
-- Tidak ada `NPM_TOKEN`. npm mencabut semua token klasik (termasuk "Automation") pada 9 Desember 2025;
-  token granular untuk menulis berlaku maksimal 90 hari.
-- Trusted Publishing butuh Node ≥ 22.14 dan npm CLI ≥ 11.5.1 — workflow sudah memakai Node 24 dan
-  memperbarui npm sebelum publish. Provenance ("Built and signed on GitHub Actions") terpasang otomatis.
+- Nama berkas workflow **jangan diganti**: trusted publisher terikat ke `release-node.yml`. Pemicu
+  (tag → push `main`) boleh berubah tanpa mengubah pengaturan di npm.
+- Tidak ada `NPM_TOKEN`. npm mencabut semua token klasik pada 9 Desember 2025.
+- Trusted Publishing butuh Node ≥ 22.14 dan npm CLI ≥ 11.5.1 — workflow memakai Node 24 dan memperbarui
+  npm sebelum publish. Provenance ("Built and signed on GitHub Actions") terpasang otomatis.
 
 ### 1.2 Packagist (PHP)
 
@@ -86,7 +123,9 @@ Packagist hanya membaca `composer.json` di **root** repo, sedangkan di sini pake
    Lalu di halaman yang sama, tab **Variables** → `PHP_MIRROR_REPO` = `plasgos/crm-sdk-php`.
    Hapus kunci dari laptop: `cd ~ && rm -rf ~/kunci-sementara`.
 
-3. **Rilis PHP pertama** (lihat [2.3](#23-php--packagist)) supaya mirror berisi `composer.json` dan tag `vX.Y.Z`.
+3. **Rilis PHP pertama** (lihat [§2](#2-rilis-versi-baru)) supaya mirror berisi `composer.json` dan tag `vX.Y.Z`.
+   Variable `PHP_MIRROR_REPO` juga dipakai gerbang rilis untuk mengecek apakah tag `vX.Y.Z` sudah ada di
+   mirror; tanpa variable ini gerbang PHP selalu merah.
 
 4. **Daftarkan di Packagist** (setelah langkah 3): packagist.org → **Submit** →
    `https://github.com/plasgos/crm-sdk-php` → Check → Submit. Nama `plasgos/crm-sdk` dibaca dari
@@ -129,116 +168,110 @@ pemecahan dari monorepo.
 
 3. **Environment GitHub `pypi`**: repo `plasgos/plasgos-crm-sdk` → Settings → Environments → New
    environment `pypi`:
-   - **Deployment branches and tags** → Selected branches and tags → Add rule → Ref type **Tag**, pola
-     `python-v*`. Wajib: PyPI mencocokkan nama workflow dan environment saja, bukan branch — tanpa aturan
-     ini, workflow yang diubah di branch lain bisa ikut mengunggah. Jangan pilih *Protected branches
-     only* (rilis dipicu tag, bukan branch).
+   - **Deployment branches and tags** → Selected branches and tags → Add rule → Ref type **Branch**,
+     pola `main`. Wajib: PyPI mencocokkan nama workflow dan environment saja, bukan branch — tanpa aturan
+     ini, workflow yang diubah di branch lain bisa ikut mengunggah.
+   - **Bila environment `pypi` sudah ada dari cara lama** (aturan Tag `python-v*`): hapus aturan tag itu
+     dan ganti dengan Branch `main`. Selama aturan lama masih ada, job `publish` Python menunggu dan
+     akhirnya gagal karena rilis kini berjalan dari branch `main`, bukan dari tag.
    - **Required reviewers** *(disarankan bila lebih dari satu orang punya akses write)*: publish menunggu
-     persetujuan. Bila hanya satu reviewer, jangan centang *Prevent self-review*. Tanpa reviewer, push tag
-     = langsung terbit.
+     persetujuan. Bila hanya satu reviewer, jangan centang *Prevent self-review*. Tanpa reviewer, merge ke `main` dengan
+     CHANGELOG bertanggal = langsung terbit.
 
 ---
 
 ## 2. Rilis versi baru
 
-### 2.1 Sebelum rilis
+### 2.1 Siapkan (boleh jauh sebelum rilis)
 
+Kerjakan perubahan seperti biasa lewat PR ke `main`. Selama CHANGELOG masih `## [Unreleased]`, tidak ada
+yang terbit, walau versi di kode sudah dinaikkan.
+
+Checklist sebelum memberi tanggal:
+
+- [ ] Endpoint api-crm yang dipakai metode baru **sudah live di produksi** (SDK jangan mendahului API).
 - [ ] `openapi/openapi-v3.json` (salinan dari api-crm) dan `docs/SDK_SPEC.md` mencerminkan perubahan;
       `node scripts/generate-types.mjs` sudah dijalankan.
-- [ ] Ketiga suite test hijau di CI `main`.
+- [ ] Ketiga suite test hijau di CI.
 - [ ] `docs/vectors.json` / `docs/vectors-v3.json` tidak berubah (atau sengaja diganti dan semua suite
       ikut diperbarui).
 - [ ] README diperbarui untuk metode baru.
-- [ ] Entri CHANGELOG per paket, dengan **tanggal rilis** (bukan `XX` / `Unreleased`).
 
 **Penomoran.** Semver. Ketiga paket menyamakan `MAJOR.MINOR` selama melacak kontrak API yang sama;
 `PATCH` boleh berbeda per paket. Perubahan yang merusak = major baru.
 
-### 2.2 Node → npm
+### 2.2 Rilis: naikkan versi + beri tanggal, satu commit per paket atau sekaligus
 
-Naikkan versi di dua tempat — workflow menolak bila tag, `package.json`, dan `SDK_VERSION` berbeda:
+Buat branch `release/sdk-X.Y.Z`, ubah berkas di bawah, buka PR ke `main`, merge. Merge itulah rilisnya.
+
+**Node → npm** (gerbang menolak bila keempat nilai berbeda):
 
 | Berkas | Isi |
 |---|---|
 | `packages/node/package.json` | `"version": "X.Y.Z"` |
 | `packages/node/package-lock.json` | `"version": "X.Y.Z"` di akar dan di `packages[""]` |
 | `packages/node/src/version.ts` | `export const SDK_VERSION = "X.Y.Z";` |
-| `packages/node/CHANGELOG.md` | entri `## [X.Y.Z] - YYYY-MM-DD` |
+| `packages/node/CHANGELOG.md` | `## [Unreleased]` → `## [X.Y.Z] - YYYY-MM-DD` |
 
-```bash
-cd packages/node
-npm ci && npm run typecheck && npm test && npm run build
-npm publish --dry-run            # periksa isi tarball (versi, jumlah berkas, ukuran)
-cd ../..
-git commit -am "node: vX.Y.Z"
-git push
-git tag node-vX.Y.Z
-git push origin node-vX.Y.Z
-```
+Cara cepat untuk dua berkas pertama: `cd packages/node && npm version X.Y.Z --no-git-tag-version`.
 
-Workflow: typecheck, test, build, uji impor ESM & CJS, tipe sinkron dengan `openapi-v3.json`, cek
-versi, lalu `npm publish --access public`.
-
-### 2.3 PHP → Packagist
-
-Packagist membaca versi dari **tag**, bukan dari `composer.json` (jangan tambahkan field `version` di
-sana).
+**PHP → Packagist** (Packagist membaca versi dari tag mirror, bukan `composer.json` — jangan tambahkan
+field `version` di sana):
 
 | Berkas | Isi |
 |---|---|
 | `packages/php/src/Http/Transport.php` | `public const VERSION = 'X.Y.Z';` |
 | `packages/php/tests/ClientTest.php` | User-Agent `plasgos-crm-sdk-php/X\.Y\.Z` (test mengunci versi; lupa = job verify merah) |
-| `packages/php/CHANGELOG.md` | entri `## [X.Y.Z] - YYYY-MM-DD` |
+| `packages/php/CHANGELOG.md` | `## [Unreleased]` → `## [X.Y.Z] - YYYY-MM-DD` |
 
-```bash
-git commit -am "php: vX.Y.Z"
-git push
-git tag php-vX.Y.Z
-git push origin php-vX.Y.Z
-```
-
-Workflow:
-1. **verify** (PHP 8.1 dan 8.4): `composer validate --strict`, test, PHPStan, tipe sinkron, tag =
-   `Transport::VERSION`. Gagal di sini → mirror tidak disentuh.
-2. **mirror**: `git subtree split --prefix=packages/php`, push ke `main` repo mirror dan tag `vX.Y.Z`
-   di sana. Packagist memperbarui lewat hook (1.2 langkah 5).
-
-### 2.4 Python → PyPI
+**Python → PyPI**:
 
 | Berkas | Isi |
 |---|---|
 | `packages/python/pyproject.toml` | `version = "X.Y.Z"` |
 | `packages/python/src/plasgos_crm/_version.py` | `__version__ = "X.Y.Z"` |
 | `packages/python/tests/test_v3_client.py` | User-Agent `plasgos-crm-sdk-python/X.Y.Z` (test mengunci versi; lupa = job build merah) |
-| `packages/python/CHANGELOG.md` | entri `## [X.Y.Z] - YYYY-MM-DD` |
+| `packages/python/CHANGELOG.md` | `## [Unreleased]` → `## [X.Y.Z] - YYYY-MM-DD` |
+
+Cek gerbang di laptop sebelum push (membaca berkas lokal, menanyai registry):
 
 ```bash
-git commit -am "python: vX.Y.Z"
-git push
-git tag python-vX.Y.Z
-git push origin python-vX.Y.Z
+node scripts/release-gate.mjs node
+node scripts/release-gate.mjs python
+PHP_MIRROR_REPO=plasgos/crm-sdk-php node scripts/release-gate.mjs php
+# contoh keluaran: "[node] releasing 2.2.0 (CHANGELOG 2026-12-30)"
 ```
 
-Workflow:
-1. **build**: pytest, ruff, mypy, tipe sinkron, tag = `pyproject.toml` = `__version__`,
-   `python -m build`, `twine check --strict`, wheel dipasang di venv bersih dan diimpor.
-2. **publish** (environment `pypi`): bila Required reviewers aktif, buka run → **Review deployments** →
-   centang `pypi` → **Approve and deploy**. Unggah lewat Trusted Publishing.
+Uji lokal tambahan (opsional): `cd packages/node && npm ci && npm test && npm run build && npm publish --dry-run`;
+`cd packages/python && python -m build && twine check --strict dist/*`.
 
-Uji lokal sebelum tag (opsional): `cd packages/python && python -m build && twine check --strict dist/*`.
+### 2.3 Yang terjadi setelah merge
 
-### 2.5 Aturan push tag
+Buka tab **Actions**. Untuk setiap paket yang berubah ada satu run `release-node` / `release-php` /
+`release-python`:
 
-- Push tag **satu per satu**: `git push origin <nama-tag>`. **Jangan** `git push --tags` — semua tag
-  lokal ikut terdorong dan bisa memicu rilis yang tidak dimaksud.
-- Tag harus dibuat **di commit yang versinya sudah dinaikkan** — workflow membandingkan tag dengan
-  versi di kode.
-- Tag boleh dibuat dari branch rilis (mis. `release/sdk-X.Y.Z`); setelah rilis, merge branch itu
-  kembali ke `main`.
+| Job | Isi |
+|---|---|
+| `gate` | test script gerbang, lalu keputusan rilis (lihat ringkasan run: "releasing X.Y.Z" atau alasan dilewati) |
+| `publish` / `build`+`publish` / `verify`+`mirror` | test, lint, build, cek tipe, cek versi hasil build = versi gerbang, lalu publish |
+| `tag` | dorong tag `node-vX.Y.Z` / `python-vX.Y.Z` / `php-vX.Y.Z` ke commit yang dirilis |
+
+- **Python dengan Required reviewers:** run berhenti di `publish` → **Review deployments** → centang
+  `pypi` → **Approve and deploy**.
+- **Menjalankan ulang secara manual:** Actions → workflow → **Run workflow** (branch `main`). Gerbang
+  tetap memutuskan; versi yang sudah terbit dilewati.
+
+### 2.4 Jangan
+
+- Jangan push tag rilis manual. Tag kini hanya penanda yang dibuat workflow; push tag tidak memicu apa pun.
+- Jangan memberi tanggal di CHANGELOG di branch yang akan di-merge sebelum API-nya live.
+- Jangan mengganti nama berkas `release-*.yml` (trusted publisher npm dan PyPI terikat ke nama itu).
 
 ---
 
 ## 3. Verifikasi setelah rilis
+
+Tag `node-vX.Y.Z` / `php-vX.Y.Z` / `python-vX.Y.Z` muncul di repo setelah job `tag` selesai.
 
 ```bash
 npm view plasgos-crm-sdk version                       # X.Y.Z
@@ -261,20 +294,20 @@ Halaman npm menampilkan lencana provenance; halaman Packagist tanpa peringatan "
 
 ## 4. Bila ada masalah
 
-### Workflow gagal sebelum publish
+### Gerbang merah atau test gagal sebelum publish
 
-Tidak ada yang terbit, jadi nomor versi yang sama masih boleh dipakai. Perbaiki, commit, lalu buat ulang
-tag di commit yang baru:
+Tidak ada yang terbit, jadi nomor versi yang sama masih boleh dipakai. Perbaiki lewat PR ke `main`; merge
+berikutnya menjalankan gerbang lagi.
 
-```bash
-git tag -d php-vX.Y.Z
-git push origin :refs/tags/php-vX.Y.Z
-# perbaiki → commit → push
-git tag php-vX.Y.Z && git push origin php-vX.Y.Z
-```
+### Publish berhasil tetapi job `tag` merah
 
-Untuk PHP, aman selama job **mirror** belum berjalan. Bila mirror sudah menerima tag `vX.Y.Z`, naikkan
-versi.
+Paket sudah terbit; hanya tag penanda yang belum ada. Penyebab paling umum: ruleset tag tidak mengizinkan
+GitHub Actions ([§1.0](#10-github-semua-paket)). Perbaiki izinnya, lalu buka run itu → **Re-run failed
+jobs** (hanya job `tag` yang diulang, publish tidak terulang).
+
+### PHP: mirror sudah menerima `vX.Y.Z` tetapi run gagal sesudahnya
+
+Gerbang menganggap versi itu sudah terbit. Bila isinya salah, naikkan versi patch.
 
 ### Versi yang sudah terbit ternyata bermasalah
 
@@ -291,14 +324,18 @@ yang buruk:
 
 | Registry | Pesan | Penyebab / perbaikan |
 |---|---|---|
-| semua | `Tag … does not match …` | versi di kode belum dinaikkan, atau tag dibuat di commit lama — lihat "Workflow gagal sebelum publish" |
+| semua | `CHANGELOG dates X.Y.Z but versions disagree: …` | salah satu berkas versi belum dinaikkan — pesan menyebut berkasnya |
+| semua | `Registry check … returned HTTP 5xx` / galat jaringan | registry sedang bermasalah; jalankan ulang run nanti (Run workflow / Re-run) |
+| semua | `dist SDK_VERSION … != …` / `Gate version … does not match …` | hasil build berbeda dari berkas sumber (mis. lockfile lama) — jalankan build lokal, cek berkas versi |
+| semua | job `tag` merah `Permission denied` / `refusing to allow` | ruleset tag — tambahkan GitHub Actions ke bypass list ([§1.0](#10-github-semua-paket)), Re-run failed jobs |
 | npm | `ENEEDAUTH` / `404` saat publish | trusted publisher belum dibuat atau kedaluwarsa (2 hari), atau isiannya tidak persis `plasgos` / `plasgos-crm-sdk` / `release-node.yml` |
-| npm | `You cannot publish over the previously published versions` | versi sudah ada di npm — naikkan versi |
-| PHP | `PHP_MIRROR_DEPLOY_KEY / PHP_MIRROR_REPO not configured` | secret atau variable belum dipasang (1.2 langkah 2) |
-| PHP | `Permission denied (publickey)` / `ERROR: The key you are authenticating with has been marked as read only` | deploy key tidak terpasang di repo mirror atau *Allow write access* tidak dicentang |
+| npm | `E403 … OIDC permission denied for this action` | trusted publisher belum mencentang `npm publish` ([§1.1](#11-npm)) |
+| npm | `You cannot publish over the previously published versions` | versi sudah ada di npm — naikkan versi (seharusnya sudah dicegah gerbang) |
+| PHP | `PHP_MIRROR_REPO is not set` (gerbang) / `PHP_MIRROR_DEPLOY_KEY / PHP_MIRROR_REPO not configured` (mirror) | variable atau secret belum dipasang ([§1.2](#12-packagist-php) langkah 2) |
+| PHP | `Permission denied (publickey)` / `… marked as read only` | deploy key tidak terpasang di repo mirror atau *Allow write access* tidak dicentang |
 | PHP | push ke mirror ditolak `non-fast-forward` | repo mirror pernah di-commit manual — kosongkan lagi atau timpa `main` mirror dari hasil split |
 | PHP | step "Ask Packagist to update now" gagal | secret Packagist dipasang sebelum paket terdaftar, atau token salah |
 | PyPI | `invalid-publisher: valid token, but no corresponding publisher` | isian pending/trusted publisher tidak persis (nama workflow, environment `pypi`) |
 | PyPI | `Non-user identities cannot create new projects` | pending publisher belum dibuat atau untuk nama proyek lain |
-| PyPI | job publish tidak pernah mulai | environment `pypi` tidak mengizinkan tag `python-v*` |
-| PyPI | `File already exists` | versi sudah pernah diunggah — PyPI tidak mengizinkan pemakaian ulang, naikkan versi |
+| PyPI | job publish menunggu lalu gagal / tidak pernah mulai | environment `pypi` masih memakai aturan Tag `python-v*` — ganti ke Branch `main` ([§1.3](#13-pypi)) |
+| PyPI | `File already exists` | versi sudah pernah diunggah — naikkan versi |

@@ -1,0 +1,29 @@
+name: release-gate
+
+# Unit tests for scripts/release-gate.mjs, the gate every release-*.yml runs on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/release-gate*.mjs"
+      - ".github/workflows/release-gate.yml"
+  pull_request:
+    paths:
+      - "scripts/release-gate*.mjs"
+      - ".github/workflows/release-gate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["20", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test scripts/release-gate.test.mjs
