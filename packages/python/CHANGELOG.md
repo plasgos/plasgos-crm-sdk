@@ -3,7 +3,7 @@
 All notable changes to this package are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-22
 
 ### Added (email broadcast)
 - `client.email_broadcasts` (sync & async): bulk email from a connected mailbox (`endpoint_id` `mbx_…`) to groups, labels, a segment, chosen contacts or everyone — `list`, `senders`, `estimate_audience`, `create`, `get`, `update`, `delete`, `send_test`, `send` (202), `unschedule`, `pause`, `resume`, `cancel`, `recipients`, `suppressions`, `suppress`, `unsuppress`. Scopes `broadcasts:read` / `broadcasts:write`; plan `broadcast.send`. Types `EmailBroadcast*` generated from the contract.
