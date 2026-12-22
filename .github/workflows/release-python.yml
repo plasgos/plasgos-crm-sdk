@@ -1,25 +1,59 @@
 name: release-python
 
-# Publishes packages/python to PyPI when a tag like `python-v1.2.3` is pushed.
+# Publishes packages/python to PyPI automatically after a push to main, when the release gate says
+# so: CHANGELOG has a dated entry "## [X.Y.Z] - YYYY-MM-DD" for the version in pyproject.toml,
+# pyproject.toml and __version__ agree, and X.Y.Z is not on PyPI yet. Then it tags python-vX.Y.Z.
+# Runbook (Indonesian): docs/DEPLOY.md. Gate: scripts/release-gate.mjs.
+#
 # Requirements (once):
 #   - PyPI Trusted Publishing for project `plasgos-crm-sdk`: owner `plasgos`, repo `plasgos-crm-sdk`,
 #     workflow `release-python.yml`, environment `pypi` (https://docs.pypi.org/trusted-publishers/).
-#     No API token is stored in GitHub.
-#   - GitHub environment `pypi` (Settings → Environments); add required reviewers to gate releases.
+#     No API token is stored in GitHub. Keep this file name: the trusted publisher is bound to it.
+#   - GitHub environment `pypi` whose deployment rule allows branch `main` (not tags any more).
 on:
   push:
-    tags: ["python-v*"]
+    branches: [main]
+    paths:
+      - "packages/python/**"
+      - "openapi/openapi-v3.json"
+      - "docs/vectors.json"
+      - "docs/vectors-v3.json"
+      - "scripts/release-gate.mjs"
+      - "scripts/generate-types.mjs"
+      - ".github/workflows/release-python.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: release-python
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: packages/python
-
 jobs:
-  build:
+  gate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test scripts/release-gate.test.mjs
+      - id: gate
+        run: node scripts/release-gate.mjs python
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/python
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,23 +66,15 @@ jobs:
       - name: Tipe sinkron dengan openapi-v3.json
         run: node ../../scripts/generate-types.mjs --check
 
-      - name: Tag sama dengan versi paket
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#python-v}"
-          PROJECT_VERSION="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
-          MODULE_VERSION="$(python -c "import plasgos_crm; print(plasgos_crm.__version__)")"
-          if [ "$TAG_VERSION" != "$PROJECT_VERSION" ] || [ "$TAG_VERSION" != "$MODULE_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME -> $TAG_VERSION, pyproject.toml $PROJECT_VERSION, __version__ $MODULE_VERSION" >&2
-            exit 1
-          fi
-
       - run: python -m build
       - run: twine check --strict dist/*
-      - name: Wheel terpasang bersih dan bisa diimpor
+      - name: Wheel terpasang bersih, bisa diimpor, versinya sama dengan gate
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
         run: |
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install dist/*.whl
-          cd /tmp && /tmp/smoke/bin/python -c "import plasgos_crm as p; assert p.__version__ == '${GITHUB_REF_NAME#python-v}'; p.Client('a', 's'); p.AsyncClient('a', 's')"
+          cd /tmp && /tmp/smoke/bin/python -c "import os, plasgos_crm as p; assert p.__version__ == os.environ['VERSION'], p.__version__; p.Client('a', 's'); p.AsyncClient('a', 's')"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -70,3 +96,20 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+
+  tag:
+    needs: [gate, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release tag
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag ${{ needs.gate.outputs.tag }}
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists"; exit 0
+          fi
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"

@@ -90,17 +90,19 @@ npm view plasgos-crm-sdk        # shows the published version
 npm install plasgos-crm-sdk     # in a scratch dir, confirm it resolves + types load
 ```
 
-> `npm version` tags as `vX.Y.Z`. This monorepo's release workflow expects
-> `node-vX.Y.Z`. Either push a matching tag manually
-> (`git tag node-v1.0.1 && git push origin node-v1.0.1`) or run
-> `npm version --no-git-tag-version` and tag yourself.
+> Manual publishing is for emergencies only. Normal releases go through the
+> workflow below; use `npm version --no-git-tag-version` so npm does not create
+> a `vX.Y.Z` tag (the workflow creates `node-vX.Y.Z` itself).
 
 ### Automated (recommended) — GitHub Actions
 
 Workflow: [`.github/workflows/release-node.yml`](../.github/workflows/release-node.yml).
-It triggers on tags matching `node-v*`, runs typecheck + tests + build, checks
-the tag matches `package.json`, then `npm publish --access public` with npm
-Trusted Publishing (OIDC). No token is stored: npm revoked all classic tokens
+It runs on every push to `main` that touches `packages/node`. Its release gate
+(`scripts/release-gate.mjs`) publishes only when `CHANGELOG.md` has a dated
+entry `## [X.Y.Z] - YYYY-MM-DD` for the version in `package.json`, all version
+files agree, and `X.Y.Z` is not on npm yet. Then it runs typecheck + tests +
+build, `npm publish --access public` with npm Trusted Publishing (OIDC), and
+pushes the tag `node-vX.Y.Z`. No token is stored: npm revoked all classic tokens
 (including "Automation") on 2025-12-09, and write-enabled granular tokens expire
 after at most 90 days.
 
@@ -108,7 +110,9 @@ Set it up once:
 
 1. npmjs.com → package `plasgos-crm-sdk` → **Settings** → **Trusted Publisher**
    → GitHub Actions: organization `plasgos`, repository `plasgos-crm-sdk`,
-   workflow filename `release-node.yml`, environment empty. A new trusted
+   workflow filename `release-node.yml`, environment empty, allowed action
+   **`npm publish`** ticked (publishers created after 2026-09-03 default to
+   stage-only and fail with `E403 OIDC permission denied`). A new trusted
    publisher must complete its first publish within 2 days or it expires.
 2. Trusted publishing needs Node ≥ 22.14 and npm CLI ≥ 11.5.1; the workflow
    runs Node 24 and upgrades npm before publishing.
@@ -116,9 +120,9 @@ Set it up once:
    ```bash
    cd packages/node
    npm version 1.0.1 --no-git-tag-version
-   git commit -am "node: v1.0.1"
-   git tag node-v1.0.1
-   git push && git push origin node-v1.0.1
+   # set SDK_VERSION in src/version.ts, date "## [1.0.1] - YYYY-MM-DD" in CHANGELOG.md
+   git commit -am "chore(release): node 1.0.1"
+   # open a PR to main and merge it — the merge is the release
    ```
    The workflow publishes and attaches a provenance statement (the
    "Built and signed on GitHub Actions" badge on the npm page).
