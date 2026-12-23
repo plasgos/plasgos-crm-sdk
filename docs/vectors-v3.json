@@ -63,6 +63,20 @@
       "secret": "whsec_eb_golden",
       "body": "{\"id\":\"evt_mfk9eb0u1a2b3c4d5e6f7\",\"type\":\"email.broadcast.unsubscribed\",\"api_version\":\"v3\",\"created_at\":\"2026-12-03T07:30:00.000Z\",\"data\":{\"broadcast_id\":\"6b1112ea8b358a08c930e029\",\"contact_id\":\"6ae42cd665d93f455d6062b1\",\"channel\":\"email\",\"email_domain\":\"pt-sejahtera.co.id\",\"unsubscribed_at\":\"2026-12-03T07:29:58.000Z\"}}",
       "signature": "v1=a8b9b371b40ae43a30e456490208fbfa7da118cc1946735720a4def600d491e7"
+    },
+    {
+      "id": "evt_crmch0frozen0001",
+      "timestamp": 1797908400,
+      "secret": "whsec_crmch_golden",
+      "body": "{\"id\":\"evt_crmch0frozen0001\",\"type\":\"channel.frozen\",\"api_version\":\"v3\",\"created_at\":\"2026-12-22T03:00:00.000Z\",\"data\":{\"endpoint_id\":\"ep_ig_17841400000000001\",\"channel\":\"instagram\",\"frozen_at\":\"2026-12-22T03:00:00.000Z\"}}",
+      "signature": "v1=89699b6084dda01715d55560300b07ac43df7c09f8205e1f5a49a35a248dc92e"
+    },
+    {
+      "id": "evt_crmch0replied0001",
+      "timestamp": 1797908700,
+      "secret": "whsec_crmch_golden",
+      "body": "{\"id\":\"evt_crmch0replied0001\",\"type\":\"instagram.comment_replied\",\"api_version\":\"v3\",\"created_at\":\"2026-12-22T03:05:00.000Z\",\"data\":{\"rule_id\":\"cr_01\",\"endpoint_id\":\"ep_ig_17841400000000001\",\"media_id\":\"18000000000000001\",\"comment_id\":\"18100000000000001\",\"commenter\":{\"id\":\"17800000000000001\",\"username\":\"budi.santoso\"},\"message_id\":\"msg_ig_1\",\"public_reply_id\":null,\"metadata\":{\"plaslink_creator_id\":\"crt_1\",\"plaslink_target\":\"product:prd_1\"},\"sent_at\":\"2026-12-22T03:04:58.000Z\"}}",
+      "signature": "v1=016fea15b6a7581889b923306d286ca12857bda052af16c832925cb0e43b0d97"
     }
   ],
   "webchat_identity": [
