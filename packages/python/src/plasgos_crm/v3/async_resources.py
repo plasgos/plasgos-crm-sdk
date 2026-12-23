@@ -11,7 +11,7 @@ from typing import List, Optional
 from . import types as _t
 from ._api_client import AsyncApiClient, QueryValue, RequestOptions, segment
 from .resources import _path, _query
-from .response import ApiResponse, AsyncPage
+from .response import ApiResponse, AsyncCursorPage, AsyncPage
 
 __all__ = [
     "AsyncMeResource",
@@ -25,6 +25,7 @@ __all__ = [
     "AsyncLeadsResource",
     "AsyncBroadcastsResource",
     "AsyncEmailBroadcastsResource",
+    "AsyncCommentRulesResource",
     "AsyncFollowupsResource",
     "AsyncWebhooksResource",
 ]
@@ -43,14 +44,36 @@ class AsyncMeResource(_AsyncResource):
 
 
 class AsyncChannelsResource(_AsyncResource):
-    """``client.channels`` — scope ``channels:read``."""
+    """``client.channels`` — scopes ``channels:read`` / ``channels:write`` (connecting Instagram & Messenger)."""
 
     async def list(self, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.ListChannelsData]:
         return await self._http.request("GET", "/channels", options=options)
 
+    async def connect(self, connection: _t.ConnectChannelBody, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.ConnectChannelData]:
+        """201. Open ``authorize_url`` in the user's browser as a full page (not an iframe).
+
+        They come back to ``return_url`` with ``meta_connected=1&endpoint_id=…``, with
+        ``meta_connected=1&meta_pending=select_account&accounts=<n>`` (then ``pending_accounts`` →
+        ``select_account``), or with ``meta_error``. The origin of ``return_url`` must be registered →
+        ``BadRequestError`` ``return_url_not_allowed``; channel outside the plan → ``PlanError`` ``not_entitled``.
+        """
+        return await self._http.request("POST", "/channels/connect", None, connection, idempotency_key, options=options)
+
+    async def pending_accounts(self, params: Optional[_t.ListPendingChannelAccountsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> ApiResponse[_t.ListPendingChannelAccountsData]:
+        """Accounts waiting to be picked after ``meta_pending=select_account``; ``accounts`` is empty when none."""
+        return await self._http.request("GET", "/channels/connect/pending", _query(params, kwargs), options=options)
+
+    async def select_account(self, selection: _t.SelectChannelAccountBody, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.SelectChannelAccountData]:
+        """201 ``{"endpoint": …}``. ``account_id`` must come from ``pending_accounts`` → else ``ValidationError``.
+
+        Account limit reached → ``ConflictError`` ``channel_limit_reached``; Meta refused → ``ChannelError``
+        ``channel_provider_error``.
+        """
+        return await self._http.request("POST", "/channels/connect/select", None, selection, idempotency_key, options=options)
+
 
 class AsyncEndpointsResource(_AsyncResource):
-    """``client.endpoints`` — sending endpoints (one per number/page/account). Scope ``channels:read``."""
+    """``client.endpoints`` — sending endpoints (one per number/page/account). Scopes ``channels:read`` / ``channels:write`` (``disconnect``)."""
 
     async def list(self, params: Optional[_t.ListEndpointsQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncPage[_t.ListEndpointsItem]:
         return await self._http.request_page("/endpoints", _query(params, kwargs), options)
@@ -61,6 +84,22 @@ class AsyncEndpointsResource(_AsyncResource):
     async def templates(self, endpoint_id: str, params: Optional[_t.ListEndpointTemplatesQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncPage[_t.ListEndpointTemplatesItem]:
         """Approved WhatsApp templates of an official endpoint, with the variables to map."""
         return await self._http.request_page(f"{_path('endpoints', endpoint_id)}/templates", _query(params, kwargs), options)
+
+    async def media(self, endpoint_id: str, params: Optional[_t.ListEndpointMediaQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncCursorPage[_t.ListEndpointMediaItem]:
+        """Posts of an Instagram account, newest first — pick ``media_ids`` for a comment rule.
+
+        Other channels → ``ValidationError`` ``unsupported_channel``.
+        """
+        return await self._http.request_cursor_page(f"{_path('endpoints', endpoint_id)}/media", _query(params, kwargs), options)
+
+    async def disconnect(self, endpoint_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.DisconnectEndpointData]:
+        """204 (``data`` is ``None``). Disconnects an Instagram or Messenger account; conversation history stays.
+
+        Other channels → ``ValidationError`` ``unsupported_channel``; account connected from Plaslink →
+        ``ConflictError`` ``managed_by_plaslink``. An account shared by the CRM and Plaslink keeps running for the
+        other side, without a ``channel.disconnected`` event.
+        """
+        return await self._http.request("DELETE", _path("endpoints", endpoint_id), options=options)
 
 
 class AsyncTemplateVariablesResource(_AsyncResource):
@@ -86,6 +125,14 @@ class AsyncMessagesResource(_AsyncResource):
 
     async def get(self, message_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.GetMessageData]:
         return await self._http.request("GET", _path("messages", message_id), options=options)
+
+    async def list(self, params: Optional[_t.ListMessagesQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncCursorPage[_t.ListMessagesItem]:
+        """Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+
+        ``since`` defaults to, and may go back at most, 30 days (older → ``ValidationError``). ``contact`` is
+        ``<channel>:<external_id>``; an unknown contact gives an empty list.
+        """
+        return await self._http.request_cursor_page("/messages", _query(params, kwargs), options)
 
 
 class AsyncContactsResource(_AsyncResource):
@@ -241,6 +288,38 @@ class AsyncEmailBroadcastsResource(_AsyncResource):
     async def unsuppress(self, suppression_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.RemoveEmailBroadcastSuppressionData]:
         """Lets the address receive broadcasts again — only at the request of its owner."""
         return await self._http.request("DELETE", f"/email-broadcasts/suppressions/{segment(suppression_id)}", options=options)
+
+
+class AsyncCommentRulesResource(_AsyncResource):
+    """``client.comment_rules`` — Instagram comment → automatic DM (and optional public reply).
+
+    Scopes ``automations:read`` / ``automations:write``. A key only sees rules it issued. One DM per comment, within
+    7 days of the comment; when several rules match, only the oldest runs. Results arrive as
+    ``instagram.comment_replied`` / ``instagram.comment_reply_failed``.
+    """
+
+    async def list(self, params: Optional[_t.ListCommentRulesQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> AsyncCursorPage[_t.ListCommentRulesItem]:
+        """Newest first."""
+        return await self._http.request_cursor_page("/comment-rules", _query(params, kwargs), options)
+
+    async def create(self, rule: _t.CreateCommentRuleBody, idempotency_key: Optional[str] = None, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.CreateCommentRuleData]:
+        """201. Active-rule limit of the plan → ``PermissionError`` ``limit_reached`` (``details["used"]``, ``details["limit"]``)."""
+        return await self._http.request("POST", "/comment-rules", None, rule, idempotency_key, options=options)
+
+    async def get(self, rule_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.GetCommentRuleData]:
+        """Includes ``stats`` since the rule was created. Another issuer's rule → ``NotFoundError`` ``comment_rule_not_found``."""
+        return await self._http.request("GET", _path("comment-rules", rule_id), options=options)
+
+    async def update(self, rule_id: str, changes: _t.UpdateCommentRuleBody, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.UpdateCommentRuleData]:
+        """``dm`` may be partial (``{"dm": {"button": None}}`` removes the button).
+
+        ``keywords``, ``media_ids``, ``public_reply`` and ``metadata`` are replaced as a whole; ``endpoint_id`` cannot change.
+        """
+        return await self._http.request("PATCH", _path("comment-rules", rule_id), None, changes, options=options)
+
+    async def delete(self, rule_id: str, *, options: Optional[RequestOptions] = None) -> ApiResponse[_t.DeleteCommentRuleData]:
+        """204 (``data`` is ``None``). The rule stops immediately."""
+        return await self._http.request("DELETE", _path("comment-rules", rule_id), options=options)
 
 
 class AsyncFollowupsResource(_AsyncResource):

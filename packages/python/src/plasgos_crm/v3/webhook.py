@@ -43,6 +43,12 @@ class WebhookEventType:
     EMAIL_MESSAGE_BOUNCED = "email.message.bounced"
     EMAIL_BROADCAST_COMPLETED = "email.broadcast.completed"
     EMAIL_BROADCAST_UNSUBSCRIBED = "email.broadcast.unsubscribed"
+    CHANNEL_CONNECTED = "channel.connected"
+    CHANNEL_DISCONNECTED = "channel.disconnected"
+    CHANNEL_FROZEN = "channel.frozen"
+    CHANNEL_UNFROZEN = "channel.unfrozen"
+    INSTAGRAM_COMMENT_REPLIED = "instagram.comment_replied"
+    INSTAGRAM_COMMENT_REPLY_FAILED = "instagram.comment_reply_failed"
     WEBHOOK_TEST = "webhook.test"
 
 

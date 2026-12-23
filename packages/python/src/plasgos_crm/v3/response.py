@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Generic, Iterator, Optional, TypeVar
 
-__all__ = ["ApiResponse", "AsyncPage", "Page", "RateLimit"]
+__all__ = ["ApiResponse", "AsyncCursorPage", "AsyncPage", "CursorPage", "Page", "RateLimit"]
 
 T = TypeVar("T")
 
@@ -106,6 +106,80 @@ class AsyncPage(_PageBase[T]):
     async def auto_paging(self) -> AsyncIterator[T]:
         """Every item of every page, fetching the next page lazily."""
         page: Optional[AsyncPage[T]] = self
+        while page is not None:
+            for item in page.items:
+                yield item
+            page = await page.next_page()
+
+
+class _CursorPageBase(Generic[T]):
+    def __init__(self, response: ApiResponse[Any]) -> None:
+        self.response = response
+        self.items: list[T] = list(response.data) if isinstance(response.data, list) else []
+        raw = response.meta.get("pagination") if isinstance(response.meta.get("pagination"), dict) else {}
+        assert isinstance(raw, dict)
+        cursor = raw.get("next_cursor")
+        #: Pass as ``cursor`` to continue later; ``None`` on the last page.
+        self.next_cursor: Optional[str] = cursor if isinstance(cursor, str) and cursor != "" else None
+        more = raw.get("has_next_page")
+        self._more = self.next_cursor is not None and (more is None or bool(more))
+
+    def has_next_page(self) -> bool:
+        return self._more
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class CursorPage(_CursorPageBase[T]):
+    """A list result walked with a cursor (docs/SDK_SPEC.md §4.2b): no page numbers or totals.
+
+    ::
+
+        for message in client.messages.list(endpoint_id=endpoint_id).auto_paging():
+            ...
+    """
+
+    def __init__(self, response: ApiResponse[Any], fetch_page: Callable[[str], "CursorPage[T]"]) -> None:
+        super().__init__(response)
+        self._fetch_page = fetch_page
+
+    def next_page(self) -> Optional["CursorPage[T]"]:
+        """Same query with the next cursor; ``None`` on the last page."""
+        return self._fetch_page(self.next_cursor) if self.next_cursor is not None and self.has_next_page() else None
+
+    def auto_paging(self) -> Iterator[T]:
+        """Every item of every page, fetching the next page lazily."""
+        page: Optional[CursorPage[T]] = self
+        while page is not None:
+            yield from page.items
+            page = page.next_page()
+
+
+class AsyncCursorPage(_CursorPageBase[T]):
+    """A cursor list of :class:`~plasgos_crm.AsyncClient` (docs/SDK_SPEC.md §4.2b).
+
+    ::
+
+        page = await client.messages.list(endpoint_id=endpoint_id)
+        async for message in page.auto_paging():
+            ...
+    """
+
+    def __init__(self, response: ApiResponse[Any], fetch_page: Callable[[str], Awaitable["AsyncCursorPage[T]"]]) -> None:
+        super().__init__(response)
+        self._fetch_page = fetch_page
+
+    async def next_page(self) -> Optional["AsyncCursorPage[T]"]:
+        """Same query with the next cursor; ``None`` on the last page."""
+        return await self._fetch_page(self.next_cursor) if self.next_cursor is not None and self.has_next_page() else None
+
+    async def auto_paging(self) -> AsyncIterator[T]:
+        """Every item of every page, fetching the next page lazily."""
+        page: Optional[AsyncCursorPage[T]] = self
         while page is not None:
             for item in page.items:
                 yield item

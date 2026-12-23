@@ -97,3 +97,32 @@ def test_email_broadcast_unsubscribed_golden_vector() -> None:
     assert WebhookEventType.EMAIL_BROADCAST_COMPLETED == "email.broadcast.completed"
     data = event["data"]
     assert (data["channel"], data["email_domain"], "email" in data) == ("email", "pt-sejahtera.co.id", False)
+
+
+CHANNEL_FROZEN = json.loads((Path(__file__).resolve().parents[3] / "docs" / "vectors-v3.json").read_text())["webhook"][3]
+COMMENT_REPLIED = json.loads((Path(__file__).resolve().parents[3] / "docs" / "vectors-v3.json").read_text())["webhook"][4]
+
+
+def test_channel_frozen_golden_vector() -> None:
+    v = CHANNEL_FROZEN
+    signed = Webhook.signature_headers(v["id"], v["timestamp"], v["body"], v["secret"])
+    assert signed["Plasgos-Webhook-Signature"] == v["signature"]
+    event = Webhook.verify(v["body"], signed, v["secret"], now=v["timestamp"])
+    assert event["type"] == WebhookEventType.CHANNEL_FROZEN
+    assert event["data"] == {"endpoint_id": "ep_ig_17841400000000001", "channel": "instagram", "frozen_at": "2026-12-22T03:00:00.000Z"}
+
+
+def test_instagram_comment_replied_golden_vector() -> None:
+    v = COMMENT_REPLIED
+    signed = Webhook.signature_headers(v["id"], v["timestamp"], v["body"], v["secret"])
+    assert signed["Plasgos-Webhook-Signature"] == v["signature"]
+    event = Webhook.verify(v["body"], signed, v["secret"], now=v["timestamp"])
+    assert event["type"] == WebhookEventType.INSTAGRAM_COMMENT_REPLIED
+    data = event["data"]
+    assert (data["rule_id"], data["public_reply_id"], data["metadata"]["plaslink_target"]) == ("cr_01", None, "product:prd_1")
+
+
+def test_crm_channels_event_constants() -> None:
+    assert (WebhookEventType.CHANNEL_CONNECTED, WebhookEventType.CHANNEL_DISCONNECTED) == ("channel.connected", "channel.disconnected")
+    assert WebhookEventType.CHANNEL_UNFROZEN == "channel.unfrozen"
+    assert WebhookEventType.INSTAGRAM_COMMENT_REPLY_FAILED == "instagram.comment_reply_failed"

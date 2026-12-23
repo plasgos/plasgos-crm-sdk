@@ -33,9 +33,11 @@ from .errors import (
 from .v3 import (
     ApiResponse,
     AsyncClient,
+    AsyncCursorPage,
     AsyncPage,
     Client,
     Content,
+    CursorPage,
     Page,
     RateLimit,
     RequestOptions,
@@ -55,8 +57,10 @@ __all__ = [
     # API v3 (SDK 2.x)
     "Client",
     "ApiResponse",
+    "CursorPage",
     "Page",
     "AsyncClient",
+    "AsyncCursorPage",
     "AsyncPage",
     "RateLimit",
     "RequestOptions",

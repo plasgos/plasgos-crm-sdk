@@ -6,7 +6,7 @@ negatif membuktikan tipe tidak longgar: bila tipe melonggar, mypy (``warn_unused
 
 from __future__ import annotations
 
-from plasgos_crm.v3 import Client, Content, Page
+from plasgos_crm.v3 import Client, Content, CursorPage, Page
 from plasgos_crm.v3 import types as t
 
 
@@ -24,7 +24,16 @@ def _typed_usage(client: Client) -> None:
     )
     client.messages.send({"endpoint_id": "e1", "content": Content.text("x")})  # type: ignore[typeddict-item]
     client.contacts.list({"per_page": "sepuluh"})  # type: ignore[arg-type]
-    _ = (status, contact, page, scopes)
+    authorize_url: str = client.channels.connect({"flow": "instagram", "return_url": "https://x.id/selesai"}).data["authorize_url"]
+    history: CursorPage[t.Message] = client.messages.list({"endpoint_id": "e1"}, limit=100)
+    rules: CursorPage[t.CommentRule] = client.comment_rules.list(endpoint_id="e1")
+    media: CursorPage[t.MediaItem] = client.endpoints.media("e1")
+    client.comment_rules.create(
+        {"endpoint_id": "e1", "name": "Katalog", "keywords": [{"keyword": "mau", "match": "contains"}], "dm": {"text": "Ini link nya"}}
+    )
+    client.comment_rules.update("cr1", {"dm": {"button": None}})
+    client.comment_rules.list({"limit": "lima"})  # type: ignore[arg-type]
+    _ = (status, contact, page, scopes, authorize_url, history, rules, media)
 
 
 def test_types_module_imports() -> None:

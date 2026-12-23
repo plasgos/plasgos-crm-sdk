@@ -26,7 +26,7 @@ from ..errors import (
     TransportError,
     error_from_v3,
 )
-from .response import ApiResponse, AsyncPage, Page, RateLimit
+from .response import ApiResponse, AsyncCursorPage, AsyncPage, CursorPage, Page, RateLimit
 from .signature import signature_headers_v3
 
 __all__ = ["ApiClient", "AsyncApiClient", "RequestOptions", "parse", "build_query", "segment", "QueryValue", "Query"]
@@ -240,6 +240,11 @@ class ApiClient(_BaseApiClient):
         response = self.request("GET", path, params, options=options)
         return Page(response, lambda page: self.request_page(path, {**params, "page": page}, options))
 
+    def request_cursor_page(self, path: str, query: Optional[Query] = None, options: Optional[RequestOptions] = None) -> CursorPage[Any]:
+        params = dict(query or {})
+        response = self.request("GET", path, params, options=options)
+        return CursorPage(response, lambda cursor: self.request_cursor_page(path, {**params, "cursor": cursor}, options))
+
     def _attempt(self, call: _Call) -> ApiResponse[Any]:
         try:
             response = self._client.request(call.method, call.url, **self._send_args(call))
@@ -313,6 +318,13 @@ class AsyncApiClient(_BaseApiClient):
         params = dict(query or {})
         response = await self.request("GET", path, params, options=options)
         return AsyncPage(response, lambda page: self.request_page(path, {**params, "page": page}, options))
+
+    async def request_cursor_page(
+        self, path: str, query: Optional[Query] = None, options: Optional[RequestOptions] = None
+    ) -> AsyncCursorPage[Any]:
+        params = dict(query or {})
+        response = await self.request("GET", path, params, options=options)
+        return AsyncCursorPage(response, lambda cursor: self.request_cursor_page(path, {**params, "cursor": cursor}, options))
 
     async def _attempt(self, call: _Call) -> ApiResponse[Any]:
         try:

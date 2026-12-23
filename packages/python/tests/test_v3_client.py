@@ -18,6 +18,7 @@ from plasgos_crm import (
     Client,
     ConflictError,
     Content,
+    CursorPage,
     NotFoundError,
     PermissionError,
     PlanError,
@@ -494,6 +495,100 @@ def test_finished_email_broadcast_cannot_be_cancelled() -> None:
     with pytest.raises(ConflictError) as caught:
         c.client.email_broadcasts.cancel("eb1")
     assert caught.value.error_code == "email_broadcast_invalid_transition"
+
+
+RULE: Any = {
+    "endpoint_id": "ep1",
+    "name": "Katalog",
+    "keywords": [{"keyword": "mau", "match": "contains"}],
+    "dm": {"text": "Ini link nya ya kak", "button": {"title": "Buka", "url": "https://plaslink.me/toko"}},
+}
+
+
+def test_crm_channels_routes() -> None:
+    c = Harness([ok([]) for _ in range(12)])
+    client = c.client
+    return_url = "https://plaslink.me/admin/integrations/plasgos-crm/selesai?attempt=a1"
+    client.channels.connect({"flow": "instagram", "return_url": return_url}, "con-1")
+    client.channels.pending_accounts(flow="messenger")
+    client.channels.select_account({"flow": "messenger", "account_id": "pg_1"}, "sel-1")
+    client.endpoints.disconnect("ep/1")
+    client.endpoints.media("ep1", limit=25)
+    client.comment_rules.list(endpoint_id="ep1", limit=50)
+    client.comment_rules.create(RULE, "cr-1")
+    client.comment_rules.get("cr1")
+    client.comment_rules.update("cr1", {"enabled": False})
+    client.comment_rules.update("cr1", {"dm": {"button": None}})
+    client.comment_rules.delete("cr 1")
+    client.messages.list({"endpoint_id": "ep1", "contact": "instagram:178"}, since="2026-12-01T00:00:00Z", limit=100)
+    A = "/api/v3"
+    assert [(r.method, r.url.raw_path.decode(), r.content.decode() or None) for r in c.requests] == [
+        ("POST", f"{A}/channels/connect", f'{{"flow":"instagram","return_url":"{return_url}"}}'),
+        ("GET", f"{A}/channels/connect/pending?flow=messenger", None),
+        ("POST", f"{A}/channels/connect/select", '{"flow":"messenger","account_id":"pg_1"}'),
+        ("DELETE", f"{A}/endpoints/ep%2F1", None),
+        ("GET", f"{A}/endpoints/ep1/media?limit=25", None),
+        ("GET", f"{A}/comment-rules?endpoint_id=ep1&limit=50", None),
+        ("POST", f"{A}/comment-rules", json.dumps(RULE, separators=(",", ":"))),
+        ("GET", f"{A}/comment-rules/cr1", None),
+        ("PATCH", f"{A}/comment-rules/cr1", '{"enabled":false}'),
+        ("PATCH", f"{A}/comment-rules/cr1", '{"dm":{"button":null}}'),
+        ("DELETE", f"{A}/comment-rules/cr%201", None),
+        ("GET", f"{A}/messages?endpoint_id=ep1&contact=instagram%3A178&since=2026-12-01T00%3A00%3A00Z&limit=100", None),
+    ]
+    assert [c.requests[i].headers["Idempotency-Key"] for i in (0, 2, 6)] == ["con-1", "sel-1", "cr-1"]
+    assert "Idempotency-Key" not in c.requests[1].headers
+
+
+def test_crm_channels_204_without_body_is_none() -> None:
+    c = Harness([{"status": 204}, {"status": 204}])
+    gone = c.client.endpoints.disconnect("ep1")
+    assert (gone.http_status, gone.data) == (204, None)
+    assert c.client.comment_rules.delete("cr1").data is None
+
+
+def test_cursor_page_walks_with_cursor() -> None:
+    first = ok([{"id": "m1"}, {"id": "m2"}], {"pagination": {"next_cursor": "c+2/=", "has_next_page": True}})
+    last = ok([{"id": "m3"}], {"pagination": {"next_cursor": None, "has_next_page": False}})
+    c = Harness([first, last, first, last, ok([{"id": "m1"}])])
+    page = c.client.messages.list(endpoint_id="ep1", limit=2)
+    assert isinstance(page, CursorPage)
+    assert (len(page), page.next_cursor, page.has_next_page(), [m["id"] for m in page]) == (2, "c+2/=", True, ["m1", "m2"])
+    following = page.next_page()
+    assert following is not None
+    assert c.requests[1].url.raw_path == b"/api/v3/messages?endpoint_id=ep1&limit=2&cursor=c%2B2%2F%3D"
+    assert (following.next_cursor, following.has_next_page(), following.next_page()) == (None, False, None)
+    assert [m["id"] for m in c.client.messages.list(endpoint_id="ep1", limit=2).auto_paging()] == ["m1", "m2", "m3"]
+    assert len(c.requests) == 4
+    assert c.client.messages.list().next_page() is None  # no pagination block = last page
+
+
+@pytest.mark.parametrize(
+    "status,code,kind",
+    [
+        (409, "channel_frozen", ConflictError),
+        (409, "channel_limit_reached", ConflictError),
+        (409, "managed_by_plaslink", ConflictError),
+        (404, "comment_rule_not_found", NotFoundError),
+        (403, "limit_reached", PermissionError),
+        (400, "return_url_not_allowed", BadRequestError),
+        (422, "unsupported_channel", ValidationError),
+        (502, "channel_provider_error", ChannelError),
+    ],
+)
+def test_crm_channels_error_codes(status: int, code: str, kind: "type[PlasgosApiError]") -> None:
+    h = Harness([fail(status, code)], max_retries=0)
+    with pytest.raises(kind) as info:
+        h.client.comment_rules.create(RULE)
+    assert info.value.error_code == code
+    assert not isinstance(info.value, PlanError)
+
+
+def test_frozen_channel_is_not_retried() -> None:
+    h = Harness([fail(409, "channel_frozen", "conflict")])
+    with pytest.raises(ConflictError):
+        h.client.messages.send({"endpoint_id": "ep1", "contact": {"channel": "instagram", "external_id": "178"}, "content": Content.text("Halo")})
+    assert len(h.requests) == 1
 
 
 # ——— Content builders (SDK_SPEC §3.4) ———

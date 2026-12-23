@@ -13,6 +13,7 @@ from ._api_client import AsyncApiClient, Query, RequestOptions
 from .async_resources import (
     AsyncBroadcastsResource,
     AsyncChannelsResource,
+    AsyncCommentRulesResource,
     AsyncContactGroupsResource,
     AsyncContactsResource,
     AsyncEmailBroadcastsResource,
@@ -100,6 +101,7 @@ class AsyncClient:
         self.leads = AsyncLeadsResource(self._http)
         self.broadcasts = AsyncBroadcastsResource(self._http)
         self.email_broadcasts = AsyncEmailBroadcastsResource(self._http)
+        self.comment_rules = AsyncCommentRulesResource(self._http)
         self.followups = AsyncFollowupsResource(self._http)
         self.webhooks = AsyncWebhooksResource(self._http)
 

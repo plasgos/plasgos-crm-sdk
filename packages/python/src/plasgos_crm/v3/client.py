@@ -12,6 +12,7 @@ from ._api_client import ApiClient, Query, RequestOptions
 from .resources import (
     BroadcastsResource,
     ChannelsResource,
+    CommentRulesResource,
     ContactGroupsResource,
     ContactsResource,
     EmailBroadcastsResource,
@@ -103,6 +104,7 @@ class Client:
         self.leads = LeadsResource(self._http)
         self.broadcasts = BroadcastsResource(self._http)
         self.email_broadcasts = EmailBroadcastsResource(self._http)
+        self.comment_rules = CommentRulesResource(self._http)
         self.followups = FollowupsResource(self._http)
         self.webhooks = WebhooksResource(self._http)
 

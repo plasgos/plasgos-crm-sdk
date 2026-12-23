@@ -10,7 +10,15 @@ from typing import Any, Union
 import httpx
 import pytest
 
-from plasgos_crm import AsyncClient, AsyncPage, Client, ConflictError, NotFoundError, TransportError
+from plasgos_crm import (
+    AsyncClient,
+    AsyncCursorPage,
+    AsyncPage,
+    Client,
+    ConflictError,
+    NotFoundError,
+    TransportError,
+)
 
 Reply = Union[dict[str, Any], Exception]
 
@@ -58,7 +66,7 @@ def fail(status: int, code: str) -> dict[str, Any]:
 
 RESOURCES = [
     "me", "channels", "endpoints", "template_variables", "messages", "contacts",
-    "contact_groups", "pipelines", "leads", "broadcasts", "email_broadcasts", "followups", "webhooks",
+    "contact_groups", "pipelines", "leads", "broadcasts", "email_broadcasts", "comment_rules", "followups", "webhooks",
 ]
 
 
@@ -123,6 +131,21 @@ def test_auto_paging_and_per_call_options() -> None:
     assert str(h.requests[1].url) == "https://crm.example/api/v3/contacts?tag=vip&page=2"
     assert [r.headers["X-Trace"] for r in h.requests] == ["t", "t"]
     assert h.requests[1].extensions["timeout"]["read"] == 4
+
+
+def test_async_cursor_page_auto_paging() -> None:
+    def page(item: str, cursor: str | None) -> dict[str, Any]:
+        return ok([{"id": item}], {"pagination": {"next_cursor": cursor, "has_next_page": cursor is not None}})
+
+    async def run() -> tuple[list[Any], AsyncHarness]:
+        h = AsyncHarness([page("m1", "c2"), page("m2", None)])
+        first = await h.client.messages.list(endpoint_id="ep1")
+        assert isinstance(first, AsyncCursorPage) and (len(first), first.next_cursor) == (1, "c2")
+        return [m["id"] async for m in first.auto_paging()], h
+
+    ids, h = asyncio.run(run())
+    assert ids == ["m1", "m2"]
+    assert str(h.requests[1].url) == "https://crm.example/api/v3/messages?endpoint_id=ep1&cursor=c2"
 
 
 def test_context_manager_closes_its_own_http_client() -> None:
