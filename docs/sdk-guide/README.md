@@ -31,6 +31,7 @@ Panduan memakai SDK resmi **2.x** untuk **API Integrasi v3** Plasgos CRM (`/api/
 | 12 | [Migrasi dari v1](./12-migrasi-dari-v1.md) | Padanan klien, metode, respons, webhook |
 | 13 | [Webchat — pelanggan login](./13-webchat.md) | Token identitas untuk widget chat website (`Webchat.signIdentity`) |
 | 14 | [Broadcast email](./14-broadcast-email.md) | Draf, kirim uji, kirim/jadwalkan, pantau, jeda/batal, daftar berhenti langganan |
+| 15 | [Instagram & Messenger](./15-instagram-messenger.md) | Hubungkan akun dari produk Anda, komentar jadi DM, riwayat pesan, akun beku |
 
 Referensi teknis:
 
@@ -54,12 +55,13 @@ Referensi teknis:
 | Resource | Node / PHP | Python | Scope |
 |---|---|---|---|
 | Akun & kuota | `me` | `me` | `account:read` |
-| Channel & titik kirim | `channels`, `endpoints`, `templateVariables` | `channels`, `endpoints`, `template_variables` | `channels:read` |
+| Channel & titik kirim | `channels`, `endpoints`, `templateVariables` | `channels`, `endpoints`, `template_variables` | `channels:read` / `channels:write` |
 | Pesan | `messages` | `messages` | `messages:read` / `messages:write` |
 | Kontak | `contacts`, `contactGroups` | `contacts`, `contact_groups` | `contacts:read` / `contacts:write` |
 | Pipeline & lead | `pipelines`, `leads` | `pipelines`, `leads` | `leads:read` / `leads:write` |
 | Broadcast | `broadcasts` | `broadcasts` | `broadcasts:read` / `broadcasts:write` |
 | Broadcast email | `emailBroadcasts` | `email_broadcasts` | `broadcasts:read` / `broadcasts:write` |
+| Aturan komentar Instagram | `commentRules` | `comment_rules` | `automations:read` / `automations:write` |
 | Followup | `followups` | `followups` | `followups:read` / `followups:write` |
 | Webhook | `webhooks` | `webhooks` | `webhooks:manage` |
 

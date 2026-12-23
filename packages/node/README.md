@@ -169,6 +169,26 @@ app.post("/webhooks/plasgos", express.text({ type: () => true }), (req, res) => 
 
 Verify the **raw** body. Deliveries can repeat, so drop `event.id` values you have already processed.
 
+## Instagram & Messenger (2.3.0)
+
+Let your users connect their Instagram account or Facebook Page from your product, answer their DMs, and
+send a DM to everyone who comments a keyword:
+
+```ts
+const { data } = await client.channels.connect({ flow: "instagram", return_url: "https://app.example/instagram/done" });
+// send the browser to data.authorize_url (full page); it returns to return_url with endpoint_id
+
+await client.commentRules.create({
+  endpoint_id: endpointId,
+  name: "Catalog",
+  keywords: [{ keyword: "saya mau", match: "contains" }],
+  dm: { text: "Hai kak, ini link nya", button: { title: "Lihat produk", url: "https://toko.example/tas" } },
+}, "rule-catalog-1");
+```
+
+`client.messages.list({ endpoint_id })` reads the message history (`CursorPage`, at most 30 days back). Choosing a Page, frozen accounts,
+limits, events and errors: [guide, page 15](../../docs/sdk-guide/15-instagram-messenger.md).
+
 ## Webchat identity token
 
 Let the website chat widget recognise a signed-in customer. Sign on your server with the widget's identity

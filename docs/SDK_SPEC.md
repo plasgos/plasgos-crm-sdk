@@ -124,19 +124,25 @@ Rules:
 Method names are `camelCase` in Node and PHP, and `snake_case` in Python. Inputs and outputs use the
 **wire format** (`snake_case` keys) without renaming, so the OpenAPI schemas apply directly.
 
-`Page` = list result (§4.2). `Response` = single result (§4.1).
+`Page` = list result (§4.2). `CursorPage` = list result walked with a cursor (§4.2b). `Response` = single result (§4.1).
 
 | Resource | Method | HTTP | Scope |
 |---|---|---|---|
 | `me` | `get()` | `GET /me` | `account:read` |
 | `channels` | `list()` | `GET /channels` | `channels:read` |
+| | `connect(input, idempotencyKey?)` → 201 | `POST /channels/connect` (body `{flow, return_url}`) | `channels:write` |
+| | `pendingAccounts(params)` | `GET /channels/connect/pending` (query `flow`) | |
+| | `selectAccount(input, idempotencyKey?)` → 201 | `POST /channels/connect/select` (body `{flow, account_id}`) | |
 | `endpoints` | `list(params)` → Page | `GET /endpoints` | `channels:read` |
 | | `get(endpointId)` | `GET /endpoints/{endpoint_id}` | |
 | | `templates(endpointId, params)` → Page | `GET /endpoints/{endpoint_id}/templates` | |
+| | `media(endpointId, params)` → CursorPage | `GET /endpoints/{endpoint_id}/media` | |
+| | `disconnect(endpointId)` → 204 | `DELETE /endpoints/{endpoint_id}` | `channels:write` |
 | `templateVariables` | `list()` | `GET /template-variables` | `channels:read` |
 | `messages` | `sendOptions(contact)` | `GET /messages/send-options` | `messages:read` |
 | | `send(input, idempotencyKey?)` → 202 | `POST /messages` | `messages:write` |
 | | `get(messageId)` | `GET /messages/{message_id}` | `messages:read` |
+| | `list(params)` → CursorPage | `GET /messages` (`endpoint_id` required) | |
 | `contacts` | `list(params)` → Page | `GET /contacts` | `contacts:read` |
 | | `lookup(by)` | `GET /contacts/lookup` | |
 | | `create(contact, idempotencyKey?)` | `POST /contacts` | `contacts:write` |
@@ -166,6 +172,11 @@ Method names are `camelCase` in Node and PHP, and `snake_case` in Python. Inputs
 | | `suppressions(params)` → Page | `GET /email-broadcasts/suppressions` | |
 | | `suppress(email, idempotencyKey?)` → 201/200 | `POST /email-broadcasts/suppressions` (body `{email}`) | `broadcasts:write` |
 | | `unsuppress(suppressionId)` | `DELETE /email-broadcasts/suppressions/{suppression_id}` | |
+| `commentRules` | `list(params)` → CursorPage | `GET /comment-rules` | `automations:read` |
+| | `create(rule, idempotencyKey?)` → 201 | `POST /comment-rules` | `automations:write` |
+| | `get(ruleId)` | `GET /comment-rules/{rule_id}` | `automations:read` |
+| | `update(ruleId, changes)` | `PATCH /comment-rules/{rule_id}` | `automations:write` |
+| | `delete(ruleId)` → 204 | `DELETE /comment-rules/{rule_id}` | |
 | `followups` | `list(params)` → Page | `GET /followups` | `followups:read` |
 | | `get(id)` | `GET /followups/{followup_id}` | |
 | | `enrollments(id, params)` → Page | `GET /followups/{followup_id}/enrollments` | |
@@ -183,6 +194,15 @@ Method names are `camelCase` in Node and PHP, and `snake_case` in Python. Inputs
 - **Server availability** is phased: V1 (`/me`, `/openapi.json`) is live; V2 adds messages and
   endpoints; V3 adds contacts and leads; V4 adds broadcasts and followups; V5 adds webhooks. Calling
   a method whose endpoint is not deployed yet raises `NotFound` with `error_code = route_not_found`.
+  The CRM Channels methods (`channels.connect` / `pendingAccounts` / `selectAccount`,
+  `endpoints.disconnect` / `media`, `messages.list`, `commentRules.*`) need the api-crm release that
+  contains CRM Channels; an older server answers `route_not_found`.
+- **204 responses** (`endpoints.disconnect`, `commentRules.delete`) have no body: `data` is null.
+- **Issuer visibility.** Keys issued through Plaslink only see accounts connected from Plaslink, and a
+  comment rule is visible only to the key issuer that created it (`comment_rule_not_found` otherwise).
+- **Shared account.** `endpoints.disconnect` on an account used by both the CRM and Plaslink only releases
+  the caller's side: still 204, no `channel.disconnected` event, and the account keeps running for the
+  other side. A tenant key gets `409 managed_by_plaslink` for an account connected from Plaslink.
 
 ### 3.4 Content builders
 
@@ -198,9 +218,26 @@ produce these shapes:
 ```
 
 `location` is only for templates with a LOCATION header; media headers always use the approved template's media.
-The cross-conversation message list (`GET /messages`) is not part of v3.0, so SDKs do not expose `messages.list` yet.
 
 Setting the same `param` twice replaces the earlier value.
+
+### 3.5 Message history
+
+`messages.list` returns the messages of one endpoint across its conversations. `endpoint_id` is required.
+Results are oldest first and never contain internal notes. `since` defaults to 30 days ago and may not be
+older than that (`422 validation_failed`); `limit` is 1–100 (default 20). `contact` narrows the list to one
+customer as `<channel>:<external_id>`; an unknown contact gives an empty list, not an error.
+`Message.customer` is filled for Instagram and Messenger; it is null for other channels and in the response
+of `messages.send`.
+
+### 3.6 Comment rules
+
+An Instagram comment that matches a keyword triggers one DM, and optionally a public reply. When several
+rules match one comment, only the oldest rule runs. `update` changes only the fields that are sent: `dm`
+may be partial (`{"dm": {"button": null}}` removes the button), while `keywords`, `media_ids`,
+`public_reply` and `metadata` are replaced as a whole. `endpoint_id` cannot change. The active-rule limit
+(`403 limit_reached`, `details.used` / `details.limit`) is checked only when a rule becomes active.
+Nulls inside a body are significant, so an SDK must send them and never strip them.
 
 ## 4. Response model
 
@@ -233,6 +270,20 @@ A `Page` wraps a list `Response`:
   `page` changed.
 - The page is iterable and countable over the current `items`.
 
+### 4.2b `CursorPage`
+
+`messages.list`, `commentRules.list` and `endpoints.media` return a `CursorPage`. The server sends
+`meta.pagination = { next_cursor, has_next_page }`: there are no page numbers and no totals.
+
+- `items` is always a list; the page is iterable and countable over it.
+- `nextCursor` (`next_cursor` in Python) is null on the last page. It is opaque: store it and send it back
+  as `cursor`, never parse it.
+- `hasNextPage()` is `has_next_page` when present, else whether `next_cursor` is set. It is always false
+  without a `next_cursor`, so a malformed response cannot loop.
+- `nextPage()` re-sends the same query with `cursor` replaced; it never sends `page`. Null at the end.
+- `autoPaging()` lazily yields every item of every page.
+- Python has `CursorPage` and `AsyncCursorPage`.
+
 ### 4.3 Types
 
 Request and response types are **generated** from `openapi/openapi-v3.json` by
@@ -243,7 +294,7 @@ drift from the API.
 |---|---|---|---|
 | Schemas | `Types.Contact`, `Types.Message`, … (`export type * as Types`) | `plasgos_crm.v3.types` (`TypedDict`) | `@phpstan-type` aliases on `Plasgos\CrmSdk\Types\ApiTypes` (array shapes) |
 | Per operation | `Types.Operations["sendMessage"]` → `query`, `body`, `data`, `meta` (+ `item` for lists) | `SendMessageBody`, `ListContactsQuery`, `GetContactData`, `ListContactsItem`, `SendMessageMeta` | same names as Python, as aliases |
-| Resource methods | params, body, `ApiResponse<data, meta>` and `Page<item>` typed | params, body, `ApiResponse[Data]` and `Page[Item]` typed | params, body, `Response<Data, Meta>` and `Page<Item>` typed (generic `@template`) |
+| Resource methods | params, body, `ApiResponse<data, meta>`, `Page<item>` and `CursorPage<item>` typed | params, body, `ApiResponse[Data]`, `Page[Item]` and `CursorPage[Item]` typed | params, body, `Response<Data, Meta>`, `Page<Item>` and `CursorPage<Item>` typed (generic `@template`) |
 | Checked in CI | `tsc` + `expectTypeOf` | `mypy --strict` (`tests/test_v3_types.py`, `tests/test_v3_async.py`) | PHPStan level max (`src`, `tests/Types`) |
 
 Fields that take a content builder (`content` of `messages.send` and `broadcasts.create`) also accept
@@ -349,7 +400,8 @@ Also expose:
   `contact.updated`, `lead.created`, `lead.stage_changed`, `deal.won`, `deal.lost`,
   `broadcast.completed`, `followup.enrollment.completed`, `followup.enrollment.stopped`,
   `webchat.visitor.identified`, `email.message.bounced`, `email.broadcast.completed`,
-  `email.broadcast.unsubscribed`, `webhook.test`.
+  `email.broadcast.unsubscribed`, `channel.connected`, `channel.disconnected`, `channel.frozen`,
+  `channel.unfrozen`, `instagram.comment_replied`, `instagram.comment_reply_failed`, `webhook.test`.
 
 Receivers must drop event ids they have already processed, because deliveries can repeat.
 The golden vector is in [`vectors-v3.json`](vectors-v3.json) under `webhook[]`.

@@ -40,10 +40,17 @@ Aturan: URL wajib `https` dan beralamat publik; maks. 5 langganan per tenant. `u
 | `email.message.bounced` | email keluar ditolak PERMANEN server penerima — `data`: `message_id`, `conversation_id`, `contact_id`, `endpoint_id`, `recipients[]` (`address`, `detail`), `suppressed: true`. Alamatnya masuk daftar blokir; perbaiki alamat kontak sebelum mengirim lagi |
 | `email.broadcast.completed` | broadcast email selesai — `data` = bentuk `emailBroadcasts.get` (status, statistik) |
 | `email.broadcast.unsubscribed` | penerima broadcast email berhenti berlangganan — `data`: `broadcast_id`, `contact_id`, `channel: "email"`, `email_domain`, `unsubscribed_at` (tanpa alamat; ambil lewat `contacts.get`) |
+| `channel.connected` | akun channel terhubung; `data` = bentuk `endpoints.get` |
+| `channel.disconnected` | akun terputus; `data`: `endpoint_id`, `channel`, `reason` (`user`, `deauthorized`, `freeze_expired`, `revoked`; daftar terbuka) |
+| `channel.frozen` | akun beku karena langganan CRM berakhir; `data`: `endpoint_id`, `channel`, `frozen_at` |
+| `channel.unfrozen` | akun bisa dipakai lagi tanpa dihubungkan ulang; `data`: `endpoint_id`, `channel` |
+| `instagram.comment_replied` | DM untuk komentar terkirim; `data`: `rule_id`, `endpoint_id`, `media_id`, `comment_id`, `commenter`, `message_id`, `public_reply_id`, `metadata`, `sent_at` |
+| `instagram.comment_reply_failed` | komentar cocok tetapi DM tidak terkirim; `data`: `rule_id`, `endpoint_id`, `media_id`, `comment_id`, `reason` (`window_expired`, `quota`, `frozen`, `meta_error`), `meta_error` |
 | `webhook.test` | dari `webhooks.test(id)` |
 
 Bentuk event: `{ id, type, api_version: "v3", created_at, data }` — `data` berbentuk sama dengan
-respons GET v3 (mis. `Message`, `Contact`, `Lead`).
+respons GET v3 (mis. `Message`, `Contact`, `Lead`), kecuali bila tabel di atas menyebut isinya. Event akun dan
+komentar Instagram dibahas di [Instagram & Messenger](./15-instagram-messenger.md#event).
 
 ## Verifikasi
 

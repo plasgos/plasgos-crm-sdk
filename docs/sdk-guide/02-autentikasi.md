@@ -45,16 +45,18 @@ Vektor uji bersama: [`../vectors-v3.json`](../vectors-v3.json).
 | Scope | Membuka |
 |---|---|
 | `account:read` | `GET /me` (selalu dimiliki kunci aktif) |
-| `channels:read` | channel, titik kirim, template, variabel template |
+| `channels:read` | channel, titik kirim, template, variabel template, daftar post Instagram |
+| `channels:write` | hubungkan & putuskan Instagram / Messenger |
 | `messages:read` / `messages:write` | baca pesan & cek penerima / kirim pesan |
 | `contacts:read` / `contacts:write` | kontak & grup / buat, upsert, ubah kontak |
 | `leads:read` / `leads:write` | pipeline & lead / buat lead |
 | `broadcasts:read` / `broadcasts:write` | broadcast / buat & batalkan |
 | `followups:read` / `followups:write` | followup & pendaftaran / daftarkan & keluarkan |
+| `automations:read` / `automations:write` | aturan komentar Instagram / buat, ubah, hapus |
 | `webhooks:manage` | langganan webhook |
 
 Izin v1 yang sudah dimiliki kunci diterjemahkan otomatis ke padanan v3-nya (mis. `message:send` →
-`messages:write` + `messages:read`). Scope **tanpa padanan v1** (kontak, lead, followup, webhook) harus
+`messages:write` + `messages:read`). Scope **tanpa padanan v1** (kontak, lead, followup, webhook, `channels:write`, `automations:*`) harus
 diberikan admin per kunci — kunci yang sudah aktif tidak mendapatkannya otomatis. Scope yang kurang
 dijawab `403 scope_missing`; fitur di luar paket tenant dijawab `403 not_entitled`.
 

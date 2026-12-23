@@ -166,3 +166,22 @@ console.log(msg.data.status);                            // pending | sent | del
 
 Perubahan status juga dikirim lewat webhook `message.status_updated` — lebih hemat daripada bertanya
 berulang.
+
+## Riwayat pesan
+
+`messages.list` membaca pesan satu titik kirim dari semua percakapannya, tertua dulu, paling lama 30 hari ke
+belakang. Pakai untuk menyusul pesan yang terlewat, bukan sebagai pengganti webhook.
+
+```ts
+for await (const m of (await client.messages.list({ endpoint_id: endpointId, since: lastSync })).autoPaging()) console.log(m.id);
+```
+
+```php
+$messages = $client->messages->list(['endpoint_id' => $endpointId, 'since' => $lastSync]);
+```
+
+```python
+messages = client.messages.list(endpoint_id=endpoint_id, since=last_sync)
+```
+
+Aturan lengkap dan contoh menyusul pesan ada di [Instagram & Messenger](./15-instagram-messenger.md#riwayat-pesan).
