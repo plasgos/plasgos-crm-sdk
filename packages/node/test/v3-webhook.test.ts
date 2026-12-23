@@ -79,3 +79,29 @@ describe("email.broadcast.unsubscribed (docs/vectors-v3.json webhook[2])", () =>
     expect([data.channel, data.email_domain, "email" in data]).toEqual(["email", "pt-sejahtera.co.id", false]);
   });
 });
+
+describe("channel.frozen (docs/vectors-v3.json webhook[3])", () => {
+  const vector = vectors[3]!;
+  const headers = { "Plasgos-Webhook-Id": vector.id, "Plasgos-Webhook-Timestamp": String(vector.timestamp), "Plasgos-Webhook-Signature": vector.signature };
+
+  it("golden vector verifies; channel.* constants", () => {
+    expect(Webhook.signatureHeaders(vector.id, vector.timestamp, vector.body, vector.secret)["Plasgos-Webhook-Signature"]).toBe(vector.signature);
+    const event = Webhook.verify(vector.body, headers, vector.secret, { now: vector.timestamp });
+    expect(event.type).toBe(WebhookEventType.CHANNEL_FROZEN);
+    expect(event.data).toEqual({ endpoint_id: "ep_ig_17841400000000001", channel: "instagram", frozen_at: "2026-12-22T03:00:00.000Z" });
+    expect([WebhookEventType.CHANNEL_CONNECTED, WebhookEventType.CHANNEL_DISCONNECTED, WebhookEventType.CHANNEL_UNFROZEN]).toEqual(["channel.connected", "channel.disconnected", "channel.unfrozen"]);
+  });
+});
+
+describe("instagram.comment_replied (docs/vectors-v3.json webhook[4])", () => {
+  const vector = vectors[4]!;
+  const headers = { "Plasgos-Webhook-Id": vector.id, "Plasgos-Webhook-Timestamp": String(vector.timestamp), "Plasgos-Webhook-Signature": vector.signature };
+
+  it("golden vector verifies; metadata of the rule comes back", () => {
+    expect(Webhook.signatureHeaders(vector.id, vector.timestamp, vector.body, vector.secret)["Plasgos-Webhook-Signature"]).toBe(vector.signature);
+    const event = Webhook.verify(vector.body, headers, vector.secret, { now: vector.timestamp });
+    expect(event.type).toBe(WebhookEventType.INSTAGRAM_COMMENT_REPLIED);
+    expect(WebhookEventType.INSTAGRAM_COMMENT_REPLY_FAILED).toBe("instagram.comment_reply_failed");
+    expect(event.data).toMatchObject({ rule_id: "cr_01", public_reply_id: null, metadata: { plaslink_target: "product:prd_1" } });
+  });
+});

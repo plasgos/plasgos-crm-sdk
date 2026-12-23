@@ -3,6 +3,7 @@ import type { ApiResponse } from "./response.js";
 import {
   BroadcastsResource,
   ChannelsResource,
+  CommentRulesResource,
   ContactGroupsResource,
   ContactsResource,
   EmailBroadcastsResource,
@@ -66,6 +67,7 @@ export class Client {
   readonly leads: LeadsResource;
   readonly broadcasts: BroadcastsResource;
   readonly emailBroadcasts: EmailBroadcastsResource;
+  readonly commentRules: CommentRulesResource;
   readonly followups: FollowupsResource;
   readonly webhooks: WebhooksResource;
 
@@ -100,6 +102,7 @@ export class Client {
     this.leads = new LeadsResource(this.http);
     this.broadcasts = new BroadcastsResource(this.http);
     this.emailBroadcasts = new EmailBroadcastsResource(this.http);
+    this.commentRules = new CommentRulesResource(this.http);
     this.followups = new FollowupsResource(this.http);
     this.webhooks = new WebhooksResource(this.http);
   }

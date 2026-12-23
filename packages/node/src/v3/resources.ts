@@ -1,5 +1,5 @@
 import { segment, type ApiClient, type KeyOrOptions, type RequestOptions } from "./api-client.js";
-import type { ApiResponse, Page } from "./response.js";
+import type { ApiResponse, CursorPage, Page } from "./response.js";
 import type { Operations } from "./types.gen.js";
 
 /**
@@ -11,6 +11,8 @@ type Op = keyof Operations;
 type Result<K extends Op> = Promise<ApiResponse<Operations[K]["data"], Operations[K]["meta"]>>;
 /** Satu halaman daftar; item bertipe dari OpenAPI. */
 type Listing<K extends Op> = Promise<Page<Operations[K] extends { item: infer I } ? I : unknown>>;
+/** Satu halaman daftar ber-cursor; item bertipe dari OpenAPI. */
+type CursorListing<K extends Op> = Promise<CursorPage<Operations[K] extends { item: infer I } ? I : unknown>>;
 type QueryOf<K extends Op> = Operations[K]["query"];
 type BodyOf<K extends Op> = Operations[K]["body"];
 const path = (...parts: string[]): string => parts.map((part, i) => (i % 2 === 1 ? segment(part) : part)).join("/");
@@ -26,14 +28,37 @@ export class MeResource extends Resource {
   }
 }
 
-/** `client.channels` — scope `channels:read`. */
+/** `client.channels` — scopes `channels:read` / `channels:write` (connecting Instagram & Messenger). */
 export class ChannelsResource extends Resource {
   list(options?: RequestOptions): Result<"listChannels"> {
     return this.http.request("GET", "/channels", {}, undefined, options);
   }
+
+  /**
+   * 201. Open `authorize_url` in the user's browser as a full page (not an iframe). They come back to `return_url`
+   * with `meta_connected=1&endpoint_id=…`, with `meta_connected=1&meta_pending=select_account&accounts=<n>`
+   * (then `pendingAccounts` → `selectAccount`), or with `meta_error`. The origin of `return_url` must be registered
+   * → BadRequestError `return_url_not_allowed`; channel outside the plan → PlanError `not_entitled`.
+   */
+  connect(input: BodyOf<"connectChannel">, options?: KeyOrOptions): Result<"connectChannel"> {
+    return this.http.request("POST", "/channels/connect", {}, input, options);
+  }
+
+  /** Accounts waiting to be picked after `meta_pending=select_account`; `accounts` is empty when none. */
+  pendingAccounts(params: QueryOf<"listPendingChannelAccounts">, options?: RequestOptions): Result<"listPendingChannelAccounts"> {
+    return this.http.request("GET", "/channels/connect/pending", params, undefined, options);
+  }
+
+  /**
+   * 201 `{ endpoint }`. `account_id` must come from `pendingAccounts` → else ValidationError. Account limit reached →
+   * ConflictError `channel_limit_reached`; Meta refused → ChannelError `channel_provider_error`.
+   */
+  selectAccount(input: BodyOf<"selectChannelAccount">, options?: KeyOrOptions): Result<"selectChannelAccount"> {
+    return this.http.request("POST", "/channels/connect/select", {}, input, options);
+  }
 }
 
-/** `client.endpoints` — sending endpoints (one per number/page/account). Scope `channels:read`. */
+/** `client.endpoints` — sending endpoints (one per number/page/account). Scopes `channels:read` / `channels:write` (`disconnect`). */
 export class EndpointsResource extends Resource {
   list(params: QueryOf<"listEndpoints"> = {}, options?: RequestOptions): Listing<"listEndpoints"> {
     return this.http.requestPage("/endpoints", params, options);
@@ -46,6 +71,20 @@ export class EndpointsResource extends Resource {
   /** Approved WhatsApp templates of an official endpoint, with the variables to map. */
   templates(endpointId: string, params: QueryOf<"listEndpointTemplates"> = {}, options?: RequestOptions): Listing<"listEndpointTemplates"> {
     return this.http.requestPage(`${path("endpoints", endpointId)}/templates`, params, options);
+  }
+
+  /** Posts of an Instagram account, newest first — pick `media_ids` for a comment rule. Other channels → ValidationError `unsupported_channel`. */
+  media(endpointId: string, params: QueryOf<"listEndpointMedia"> = {}, options?: RequestOptions): CursorListing<"listEndpointMedia"> {
+    return this.http.requestCursorPage(`${path("endpoints", endpointId)}/media`, params, options);
+  }
+
+  /**
+   * 204 (`data` null). Disconnects an Instagram or Messenger account; conversation history stays. Other channels →
+   * ValidationError `unsupported_channel`; account connected from Plaslink → ConflictError `managed_by_plaslink`.
+   * An account shared by the CRM and Plaslink keeps running for the other side, without a `channel.disconnected` event.
+   */
+  disconnect(endpointId: string, options?: RequestOptions): Result<"disconnectEndpoint"> {
+    return this.http.request("DELETE", path("endpoints", endpointId), {}, undefined, options);
   }
 }
 
@@ -70,6 +109,15 @@ export class MessagesResource extends Resource {
 
   get(messageId: string, options?: RequestOptions): Result<"getMessage"> {
     return this.http.request("GET", path("messages", messageId), {}, undefined, options);
+  }
+
+  /**
+   * Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+   * `since` defaults to, and may go back at most, 30 days (older → ValidationError). `contact` is
+   * `<channel>:<external_id>`; an unknown contact gives an empty list.
+   */
+  list(params: QueryOf<"listMessages"> = {}, options?: RequestOptions): CursorListing<"listMessages"> {
+    return this.http.requestCursorPage("/messages", params, options);
   }
 }
 
@@ -244,6 +292,41 @@ export class EmailBroadcastsResource extends Resource {
   /** Lets the address receive broadcasts again — only at the request of its owner. */
   unsuppress(suppressionId: string, options?: RequestOptions): Result<"removeEmailBroadcastSuppression"> {
     return this.http.request("DELETE", `/email-broadcasts/suppressions/${segment(suppressionId)}`, {}, undefined, options);
+  }
+}
+
+/**
+ * `client.commentRules` — Instagram comment → automatic DM (and optional public reply). Scopes `automations:read` /
+ * `automations:write`. A key only sees rules it issued. One DM per comment, within 7 days of the comment; when several
+ * rules match, only the oldest runs. Results arrive as `instagram.comment_replied` / `instagram.comment_reply_failed`.
+ */
+export class CommentRulesResource extends Resource {
+  /** Newest first. */
+  list(params: QueryOf<"listCommentRules"> = {}, options?: RequestOptions): CursorListing<"listCommentRules"> {
+    return this.http.requestCursorPage("/comment-rules", params, options);
+  }
+
+  /** 201. Active-rule limit of the plan → PermissionError `limit_reached` (`details.used`, `details.limit`). */
+  create(rule: BodyOf<"createCommentRule">, options?: KeyOrOptions): Result<"createCommentRule"> {
+    return this.http.request("POST", "/comment-rules", {}, rule, options);
+  }
+
+  /** Includes `stats` since the rule was created. Another issuer's rule → NotFoundError `comment_rule_not_found`. */
+  get(ruleId: string, options?: RequestOptions): Result<"getCommentRule"> {
+    return this.http.request("GET", path("comment-rules", ruleId), {}, undefined, options);
+  }
+
+  /**
+   * `dm` may be partial (`{ dm: { button: null } }` removes the button); `keywords`, `media_ids`, `public_reply` and
+   * `metadata` are replaced as a whole. `endpoint_id` cannot change.
+   */
+  update(ruleId: string, changes: BodyOf<"updateCommentRule">, options?: RequestOptions): Result<"updateCommentRule"> {
+    return this.http.request("PATCH", path("comment-rules", ruleId), {}, changes, options);
+  }
+
+  /** 204 (`data` null). The rule stops immediately. */
+  delete(ruleId: string, options?: RequestOptions): Result<"deleteCommentRule"> {
+    return this.http.request("DELETE", path("comment-rules", ruleId), {}, undefined, options);
   }
 }
 

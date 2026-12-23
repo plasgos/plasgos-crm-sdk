@@ -8,7 +8,7 @@ import {
   TransportError,
   errorFromV3,
 } from "../errors.js";
-import { ApiResponse, Page } from "./response.js";
+import { ApiResponse, CursorPage, Page } from "./response.js";
 import { signatureHeadersV3 } from "./signature.js";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -128,6 +128,11 @@ export class ApiClient {
   async requestPage<T = any>(path: string, query: Query = {}, options: RequestOptions = {}): Promise<Page<T>> {
     const response = await this.request<T[]>("GET", path, query, undefined, options);
     return new Page<T>(response, (page) => this.requestPage<T>(path, { ...query, page }, options));
+  }
+
+  async requestCursorPage<T = any>(path: string, query: Query = {}, options: RequestOptions = {}): Promise<CursorPage<T>> {
+    const response = await this.request<T[]>("GET", path, query, undefined, options);
+    return new CursorPage<T>(response, (cursor) => this.requestCursorPage<T>(path, { ...query, cursor }, options));
   }
 
   private async attempt<T, M>(method: Method, url: string, requestTarget: string, rawBody: string, idempotencyKey: string | null, options: RequestOptions): Promise<ApiResponse<T, M>> {

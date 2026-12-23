@@ -3,6 +3,20 @@
 All notable changes to this package are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added (CRM Channels: Instagram & Messenger)
+- Connect accounts from your own product: `client.channels.connect` (returns `authorize_url`), `channels.pendingAccounts`, `channels.selectAccount`, and `client.endpoints.disconnect` (204, history stays). Scope `channels:write`.
+- `client.commentRules`: Instagram comment → automatic DM, with an optional public reply — `list`, `create`, `get`, `update`, `delete`. Scopes `automations:read` / `automations:write`.
+- `client.endpoints.media`: posts of an Instagram account, to choose which ones a comment rule covers.
+- `client.messages.list`: message history across conversations, oldest first, at most 30 days back.
+- `CursorPage` (with `CursorPagination`): result of the lists above — `items`, `nextCursor`, `hasNextPage()`, `nextPage()`, `autoPaging()`.
+- Webhook events `channel.connected`, `channel.disconnected`, `channel.frozen`, `channel.unfrozen`, `instagram.comment_replied`, `instagram.comment_reply_failed` in `WebhookEventType`; golden vectors `webhook[3]` and `webhook[4]` in `docs/vectors-v3.json`.
+
+### API contract additions (CRM Channels)
+- `Endpoint.frozen_at`, `Endpoint.picture_url`, `Endpoint.scopes`; a frozen account has `status: "not_ready"` and `status_detail: "frozen"`. `Message.customer` (`MessageCustomer`), `null` outside Instagram/Messenger.
+- New error codes on the existing classes: `channel_frozen`, `channel_limit_reached`, `managed_by_plaslink` → `ConflictError`; `comment_rule_not_found` → `NotFoundError`; `limit_reached` → `PermissionError`; `return_url_not_allowed` → `BadRequestError`; `unsupported_channel` → `ValidationError`; `channel_provider_error` → `ChannelError`.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added (email broadcast)

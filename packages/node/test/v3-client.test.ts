@@ -9,6 +9,7 @@ import {
   Client,
   ConflictError,
   Content,
+  CursorPage,
   NotFoundError,
   PermissionError,
   PlanError,
@@ -391,6 +392,99 @@ describe("emailBroadcasts (SDK_SPEC §3)", () => {
   });
 });
 
+describe("CRM Channels (SDK_SPEC §3)", () => {
+  const A = "https://crm.example/api/v3";
+  const returnUrl = "https://plaslink.me/admin/integrations/plasgos-crm/selesai?attempt=a1";
+  const rule: Types.CommentRuleInput = {
+    endpoint_id: "ep1",
+    name: "Katalog",
+    keywords: [{ keyword: "mau", match: "contains" }],
+    dm: { text: "Ini link nya ya kak", button: { title: "Buka", url: "https://plaslink.me/toko" } },
+  };
+  const calls: Array<[string, (c: Client) => Promise<unknown>, string, string, string | null]> = [
+    ["connect", (c) => c.channels.connect({ flow: "instagram", return_url: returnUrl }), "POST", `${A}/channels/connect`, `{"flow":"instagram","return_url":"${returnUrl}"}`],
+    ["pendingAccounts", (c) => c.channels.pendingAccounts({ flow: "messenger" }), "GET", `${A}/channels/connect/pending?flow=messenger`, null],
+    ["selectAccount", (c) => c.channels.selectAccount({ flow: "messenger", account_id: "pg_1" }), "POST", `${A}/channels/connect/select`, '{"flow":"messenger","account_id":"pg_1"}'],
+    ["endpoints.disconnect", (c) => c.endpoints.disconnect("ep/1"), "DELETE", `${A}/endpoints/ep%2F1`, null],
+    ["endpoints.media", (c) => c.endpoints.media("ep1", { limit: 25 }), "GET", `${A}/endpoints/ep1/media?limit=25`, null],
+    ["commentRules.list", (c) => c.commentRules.list({ endpoint_id: "ep1", limit: 50 }), "GET", `${A}/comment-rules?endpoint_id=ep1&limit=50`, null],
+    ["commentRules.create", (c) => c.commentRules.create(rule), "POST", `${A}/comment-rules`, JSON.stringify(rule)],
+    ["commentRules.get", (c) => c.commentRules.get("cr1"), "GET", `${A}/comment-rules/cr1`, null],
+    ["commentRules.update", (c) => c.commentRules.update("cr1", { enabled: false }), "PATCH", `${A}/comment-rules/cr1`, '{"enabled":false}'],
+    ["commentRules.update removes the button", (c) => c.commentRules.update("cr1", { dm: { button: null } }), "PATCH", `${A}/comment-rules/cr1`, '{"dm":{"button":null}}'],
+    ["commentRules.delete", (c) => c.commentRules.delete("cr 1"), "DELETE", `${A}/comment-rules/cr%201`, null],
+    ["messages.list", (c) => c.messages.list({ endpoint_id: "ep1", contact: "instagram:178", since: "2026-12-01T00:00:00Z", limit: 100 }), "GET", `${A}/messages?endpoint_id=ep1&contact=instagram%3A178&since=2026-12-01T00%3A00%3A00Z&limit=100`, null],
+  ];
+
+  it.each(calls)("%s → method, path & body", async (_name, call, method, url, body) => {
+    const { client: c, requests } = client([ok([])]);
+    await call(c);
+    expect([requests[0]!.method, requests[0]!.url]).toEqual([method, url]);
+    expect(requests[0]!.body || null).toBe(body);
+  });
+
+  it("connect, selectAccount & create carry the idempotency key; GETs send none", async () => {
+    const { client: c, requests } = client([ok(), ok(), ok(), ok()]);
+    await c.channels.connect({ flow: "instagram", return_url: returnUrl }, "con-1");
+    await c.channels.selectAccount({ flow: "messenger", account_id: "pg_1" }, "sel-1");
+    await c.commentRules.create(rule, "cr-1");
+    await c.channels.pendingAccounts({ flow: "messenger" });
+    expect(requests.map((r) => r.headers["Idempotency-Key"])).toEqual(["con-1", "sel-1", "cr-1", undefined]);
+  });
+
+  it("disconnect & delete: 204 without body → data null", async () => {
+    const { client: c } = client([{ status: 204 }, { status: 204 }]);
+    const gone = await c.endpoints.disconnect("ep1");
+    expect([gone.httpStatus, gone.data]).toEqual([204, null]);
+    expect((await c.commentRules.delete("cr1")).data).toBeNull();
+  });
+
+  it("cursor pages: nextPage re-sends the query with cursor; autoPaging walks all", async () => {
+    const first = ok([{ id: "m1" }, { id: "m2" }], { pagination: { next_cursor: "c+2/=", has_next_page: true } });
+    const last = ok([{ id: "m3" }], { pagination: { next_cursor: null, has_next_page: false } });
+    const { client: c, requests } = client([first, last, first, last]);
+    const page = await c.messages.list({ endpoint_id: "ep1", limit: 2 });
+    expect(page).toBeInstanceOf(CursorPage);
+    expect([page.length, page.nextCursor, page.hasNextPage(), [...page].map((m) => m.id)]).toEqual([2, "c+2/=", true, ["m1", "m2"]]);
+    const next = (await page.nextPage())!;
+    expect(requests[1]!.url).toBe(`${A}/messages?endpoint_id=ep1&limit=2&cursor=c%2B2%2F%3D`);
+    expect([next.nextCursor, next.hasNextPage(), await next.nextPage()]).toEqual([null, false, null]);
+
+    const ids: string[] = [];
+    for await (const message of (await c.messages.list({ endpoint_id: "ep1", limit: 2 })).autoPaging()) ids.push(message.id);
+    expect(ids).toEqual(["m1", "m2", "m3"]);
+    expect(requests).toHaveLength(4);
+  });
+
+  it("a response without pagination is the last page", async () => {
+    const { client: c } = client([ok([{ id: "m1" }], {})]);
+    expect(await (await c.messages.list()).nextPage()).toBeNull();
+  });
+
+  it.each([
+    [409, "channel_frozen", ConflictError],
+    [409, "channel_limit_reached", ConflictError],
+    [409, "managed_by_plaslink", ConflictError],
+    [404, "comment_rule_not_found", NotFoundError],
+    [403, "limit_reached", PermissionError],
+    [400, "return_url_not_allowed", BadRequestError],
+    [422, "unsupported_channel", ValidationError],
+    [502, "channel_provider_error", ChannelError],
+  ] as const)("%s %s maps onto the existing class", async (status, code, kind) => {
+    const { client: c } = client([fail(status, code)], { maxRetries: 0 });
+    const error = await c.commentRules.create(rule).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(kind);
+    expect(error).not.toBeInstanceOf(PlanError);
+    expect(error).toMatchObject({ errorCode: code });
+  });
+
+  it("a frozen channel is not retried", async () => {
+    const { client: c, requests } = client([fail(409, "channel_frozen", "conflict")]);
+    await expect(c.messages.send({ endpoint_id: "ep1", contact: { channel: "instagram", external_id: "178" }, content: Content.text("Halo") })).rejects.toBeInstanceOf(ConflictError);
+    expect(requests).toHaveLength(1);
+  });
+});
+
 describe("tipe mengikuti OpenAPI (diperiksa tsc)", () => {
   it("data, meta, item halaman, query & body bertipe per operasi", () => {
     const c = new Client("ak", "sk", { baseUrl: "https://crm.example" });
@@ -408,5 +502,10 @@ describe("tipe mengikuti OpenAPI (diperiksa tsc)", () => {
     expectTypeOf<Data<typeof c.emailBroadcasts.get>["status"]>().toEqualTypeOf<Types.EmailBroadcastStatus | undefined>();
     expectTypeOf<Awaited<ReturnType<typeof c.emailBroadcasts.recipients>>>().toEqualTypeOf<Page<Types.EmailBroadcastRecipient>>();
     expectTypeOf<Parameters<typeof c.emailBroadcasts.estimateAudience>[0]>().toEqualTypeOf<Types.EmailBroadcastAudience>();
+    expectTypeOf<Awaited<ReturnType<typeof c.messages.list>>>().toEqualTypeOf<CursorPage<Types.Message>>();
+    expectTypeOf<Awaited<ReturnType<typeof c.commentRules.list>>>().toEqualTypeOf<CursorPage<Types.CommentRule>>();
+    expectTypeOf<Awaited<ReturnType<typeof c.endpoints.media>>>().toEqualTypeOf<CursorPage<Types.MediaItem>>();
+    expectTypeOf<Data<typeof c.endpoints.get>["scopes"]>().toEqualTypeOf<Types.Endpoint["scopes"]>();
+    expectTypeOf<Parameters<typeof c.channels.connect>[0]>().toEqualTypeOf<Types.ChannelConnectRequest>();
   });
 });
