@@ -8,6 +8,7 @@ use Plasgos\CrmSdk\Http\ApiClient;
 use Plasgos\CrmSdk\Http\Transport;
 use Plasgos\CrmSdk\Resource\Broadcasts;
 use Plasgos\CrmSdk\Resource\Channels;
+use Plasgos\CrmSdk\Resource\CommentRules;
 use Plasgos\CrmSdk\Resource\ContactGroups;
 use Plasgos\CrmSdk\Resource\Contacts;
 use Plasgos\CrmSdk\Resource\EmailBroadcasts;
@@ -51,6 +52,7 @@ final class Client
     public readonly Leads $leads;
     public readonly Broadcasts $broadcasts;
     public readonly EmailBroadcasts $emailBroadcasts;
+    public readonly CommentRules $commentRules;
     public readonly Followups $followups;
     public readonly Webhooks $webhooks;
 
@@ -95,6 +97,7 @@ final class Client
         $this->leads = new Leads($this->http);
         $this->broadcasts = new Broadcasts($this->http);
         $this->emailBroadcasts = new EmailBroadcasts($this->http);
+        $this->commentRules = new CommentRules($this->http);
         $this->followups = new Followups($this->http);
         $this->webhooks = new Webhooks($this->http);
     }

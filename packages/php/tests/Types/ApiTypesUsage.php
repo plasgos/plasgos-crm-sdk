@@ -55,6 +55,33 @@ final class ApiTypesUsage
         ]);
     }
 
+    public function crmChannelsAreTyped(): void
+    {
+        $connect = $this->client->channels->connect(['flow' => 'instagram', 'return_url' => 'https://x.id/selesai'], 'con-1');
+        assertType('string', $connect->data['authorize_url']);
+
+        $rule = $this->client->commentRules->create([
+            'endpoint_id' => 'ep1',
+            'name' => 'Katalog',
+            'keywords' => [['keyword' => 'mau', 'match' => 'contains']],
+            'dm' => ['text' => 'Ini link nya'],
+        ]);
+        assertType('int', $rule->data['stats']['sent']);
+        $this->client->commentRules->update('cr1', ['dm' => ['button' => null]]);
+
+        $history = $this->client->messages->list(['endpoint_id' => 'ep1']);
+        assertType('string|null', $history->nextCursor);
+        foreach ($history->autoPaging() as $message) {
+            assertType('string', $message['id']);
+        }
+        foreach ($this->client->commentRules->list() as $item) {
+            assertType('bool', $item['enabled']);
+        }
+        foreach ($this->client->endpoints->media('ep1') as $media) {
+            assertType('string|null', $media['caption']);
+        }
+    }
+
     /** @param Contact $contact */
     public function schemasCanBeImported(array $contact): void
     {

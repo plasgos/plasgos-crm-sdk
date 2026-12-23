@@ -22,5 +22,11 @@ final class EventType
     public const EMAIL_MESSAGE_BOUNCED = 'email.message.bounced';
     public const EMAIL_BROADCAST_COMPLETED = 'email.broadcast.completed';
     public const EMAIL_BROADCAST_UNSUBSCRIBED = 'email.broadcast.unsubscribed';
+    public const CHANNEL_CONNECTED = 'channel.connected';
+    public const CHANNEL_DISCONNECTED = 'channel.disconnected';
+    public const CHANNEL_FROZEN = 'channel.frozen';
+    public const CHANNEL_UNFROZEN = 'channel.unfrozen';
+    public const INSTAGRAM_COMMENT_REPLIED = 'instagram.comment_replied';
+    public const INSTAGRAM_COMMENT_REPLY_FAILED = 'instagram.comment_reply_failed';
     public const WEBHOOK_TEST = 'webhook.test';
 }

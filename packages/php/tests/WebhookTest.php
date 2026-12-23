@@ -94,4 +94,30 @@ final class WebhookTest extends TestCase
         self::assertSame('email.broadcast.completed', EventType::EMAIL_BROADCAST_COMPLETED);
         self::assertSame(['email', 'pt-sejahtera.co.id', false], [$event['data']['channel'], $event['data']['email_domain'], array_key_exists('email', $event['data'])]);
     }
+
+    public function testChannelFrozenGoldenVector(): void
+    {
+        $doc = json_decode((string) file_get_contents(__DIR__ . '/../../../docs/vectors-v3.json'), true, 512, JSON_THROW_ON_ERROR);
+        $v = $doc['webhook'][3];
+        $headers = Webhook::signatureHeaders($v['id'], $v['timestamp'], $v['body'], $v['secret']);
+        self::assertSame($v['signature'], $headers['Plasgos-Webhook-Signature']);
+
+        $event = Webhook::verify($v['body'], $headers, $v['secret'], now: $v['timestamp']);
+        self::assertSame(EventType::CHANNEL_FROZEN, $event['type']);
+        self::assertSame(['endpoint_id' => 'ep_ig_17841400000000001', 'channel' => 'instagram', 'frozen_at' => '2026-12-22T03:00:00.000Z'], $event['data']);
+        self::assertSame(['channel.connected', 'channel.disconnected', 'channel.unfrozen'], [EventType::CHANNEL_CONNECTED, EventType::CHANNEL_DISCONNECTED, EventType::CHANNEL_UNFROZEN]);
+    }
+
+    public function testInstagramCommentRepliedGoldenVector(): void
+    {
+        $doc = json_decode((string) file_get_contents(__DIR__ . '/../../../docs/vectors-v3.json'), true, 512, JSON_THROW_ON_ERROR);
+        $v = $doc['webhook'][4];
+        $headers = Webhook::signatureHeaders($v['id'], $v['timestamp'], $v['body'], $v['secret']);
+        self::assertSame($v['signature'], $headers['Plasgos-Webhook-Signature']);
+
+        $event = Webhook::verify($v['body'], $headers, $v['secret'], now: $v['timestamp']);
+        self::assertSame(EventType::INSTAGRAM_COMMENT_REPLIED, $event['type']);
+        self::assertSame('instagram.comment_reply_failed', EventType::INSTAGRAM_COMMENT_REPLY_FAILED);
+        self::assertSame(['cr_01', null, 'product:prd_1'], [$event['data']['rule_id'], $event['data']['public_reply_id'], $event['data']['metadata']['plaslink_target']]);
+    }
 }

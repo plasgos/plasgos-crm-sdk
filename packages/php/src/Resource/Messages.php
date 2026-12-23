@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Plasgos\CrmSdk\Resource;
 
+use Plasgos\CrmSdk\CursorPage;
 use Plasgos\CrmSdk\RequestOptions;
 use Plasgos\CrmSdk\Response;
 use Plasgos\CrmSdk\Types\ApiTypes;
@@ -19,6 +20,8 @@ use Plasgos\CrmSdk\Types\ApiTypes;
  * @phpstan-import-type SendMessageMeta from ApiTypes
  * @phpstan-import-type GetMessageData from ApiTypes
  * @phpstan-import-type GetMessageMeta from ApiTypes
+ * @phpstan-import-type ListMessagesQuery from ApiTypes
+ * @phpstan-import-type ListMessagesItem from ApiTypes
  */
 final class Messages extends AbstractResource
 {
@@ -61,5 +64,20 @@ final class Messages extends AbstractResource
         /** @var Response<GetMessageData, GetMessageMeta> $response */
         $response = $this->http->request('GET', self::path('messages', $messageId), options: $options);
         return $response;
+    }
+
+    /**
+     * Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+     * `since` defaults to, and may go back at most, 30 days (older → ValidationException). `contact` is
+     * `<channel>:<external_id>`; an unknown contact gives an empty list.
+     *
+     * @param ListMessagesQuery $params
+     * @return CursorPage<ListMessagesItem>
+     */
+    public function list(array $params = [], ?RequestOptions $options = null): CursorPage
+    {
+        /** @var CursorPage<ListMessagesItem> $page */
+        $page = $this->http->requestCursorPage('/messages', $params, $options);
+        return $page;
     }
 }

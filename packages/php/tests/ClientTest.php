@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Plasgos\CrmSdk\Client;
 use Plasgos\CrmSdk\ClientConfig;
 use Plasgos\CrmSdk\Content;
+use Plasgos\CrmSdk\CursorPage;
 use Plasgos\CrmSdk\Enum\BaseUrl;
 use Plasgos\CrmSdk\Exception\AuthenticationException;
 use Plasgos\CrmSdk\Exception\BadRequestException;
@@ -302,7 +303,7 @@ final class ClientTest extends TestCase
                 $count++;
             }
         }
-        self::assertSame(52, $count);
+        self::assertSame(63, $count);
     }
 
     public function testTimeoutPerCallNeedsGuzzle(): void
@@ -505,6 +506,122 @@ final class ClientTest extends TestCase
             self::fail('ConflictException expected');
         } catch (ConflictException $e) {
             self::assertSame('email_broadcast_invalid_transition', $e->errorCode);
+        }
+    }
+
+    private const RULE = [
+        'endpoint_id' => 'ep1',
+        'name' => 'Katalog',
+        'keywords' => [['keyword' => 'mau', 'match' => 'contains']],
+        'dm' => ['text' => 'Ini link nya ya kak', 'button' => ['title' => 'Buka', 'url' => 'https://plaslink.me/toko']],
+    ];
+
+    public function testCrmChannelsRoutes(): void
+    {
+        $http = new RecordingClient(array_map(static fn () => self::ok(200, []), range(1, 12)));
+        $client = $this->client($http);
+        $returnUrl = 'https://plaslink.me/admin/integrations/plasgos-crm/selesai?attempt=a1';
+        $client->channels->connect(['flow' => 'instagram', 'return_url' => $returnUrl], 'con-1');
+        $client->channels->pendingAccounts(['flow' => 'messenger']);
+        $client->channels->selectAccount(['flow' => 'messenger', 'account_id' => 'pg_1'], 'sel-1');
+        $client->endpoints->disconnect('ep/1');
+        $client->endpoints->media('ep1', ['limit' => 25]);
+        $client->commentRules->list(['endpoint_id' => 'ep1', 'limit' => 50]);
+        $client->commentRules->create(self::RULE, 'cr-1');
+        $client->commentRules->get('cr1');
+        $client->commentRules->update('cr1', ['enabled' => false]);
+        $client->commentRules->update('cr1', ['dm' => ['button' => null]]);
+        $client->commentRules->delete('cr 1');
+        $client->messages->list(['endpoint_id' => 'ep1', 'contact' => 'instagram:178', 'since' => '2026-12-01T00:00:00Z', 'limit' => 100]);
+
+        $a = '/api/v3';
+        $seen = array_map(static function (RequestInterface $r): array {
+            $query = $r->getUri()->getQuery();
+            $body = (string) $r->getBody();
+            return [$r->getMethod(), $r->getUri()->getPath() . ($query !== '' ? '?' . $query : ''), $body === '' ? null : json_decode($body, true)];
+        }, $http->requests);
+        self::assertSame([
+            ['POST', "$a/channels/connect", ['flow' => 'instagram', 'return_url' => $returnUrl]],
+            ['GET', "$a/channels/connect/pending?flow=messenger", null],
+            ['POST', "$a/channels/connect/select", ['flow' => 'messenger', 'account_id' => 'pg_1']],
+            ['DELETE', "$a/endpoints/ep%2F1", null],
+            ['GET', "$a/endpoints/ep1/media?limit=25", null],
+            ['GET', "$a/comment-rules?endpoint_id=ep1&limit=50", null],
+            ['POST', "$a/comment-rules", self::RULE],
+            ['GET', "$a/comment-rules/cr1", null],
+            ['PATCH', "$a/comment-rules/cr1", ['enabled' => false]],
+            ['PATCH', "$a/comment-rules/cr1", ['dm' => ['button' => null]]],
+            ['DELETE', "$a/comment-rules/cr%201", null],
+            ['GET', "$a/messages?endpoint_id=ep1&contact=instagram%3A178&since=2026-12-01T00%3A00%3A00Z&limit=100", null],
+        ], $seen);
+        self::assertSame(['con-1', 'sel-1', 'cr-1'], array_map(static fn (int $i): string => $http->requests[$i]->getHeaderLine('Idempotency-Key'), [0, 2, 6]));
+        self::assertFalse($http->requests[1]->hasHeader('Idempotency-Key'));
+    }
+
+    public function testCrmChannelsNoContentGivesNullData(): void
+    {
+        $http = new RecordingClient([new \GuzzleHttp\Psr7\Response(204), new \GuzzleHttp\Psr7\Response(204)]);
+        $gone = $this->client($http)->endpoints->disconnect('ep1');
+        self::assertSame([204, null], [$gone->httpStatus, $gone->data]);
+        self::assertNull($this->client($http)->commentRules->delete('cr1')->data);
+    }
+
+    public function testCursorPageWalksWithCursor(): void
+    {
+        $first = static fn () => self::ok(200, [['id' => 'm1'], ['id' => 'm2']], ['pagination' => ['next_cursor' => 'c+2/=', 'has_next_page' => true]]);
+        $last = static fn () => self::ok(200, [['id' => 'm3']], ['pagination' => ['next_cursor' => null, 'has_next_page' => false]]);
+        $http = new RecordingClient([$first(), $last(), $first(), $last(), self::ok(200, [['id' => 'm1']])]);
+        $messages = $this->client($http)->messages;
+
+        $page = $messages->list(['endpoint_id' => 'ep1', 'limit' => 2]);
+        self::assertInstanceOf(CursorPage::class, $page);
+        self::assertCount(2, $page);
+        self::assertSame(['c+2/=', true, ['m1', 'm2']], [$page->nextCursor, $page->hasNextPage(), array_column(iterator_to_array($page), 'id')]);
+        $next = $page->nextPage();
+        self::assertNotNull($next);
+        self::assertSame('endpoint_id=ep1&limit=2&cursor=c%2B2%2F%3D', $http->requests[1]->getUri()->getQuery());
+        self::assertSame([null, false, null], [$next->nextCursor, $next->hasNextPage(), $next->nextPage()]);
+
+        self::assertSame(['m1', 'm2', 'm3'], array_column(iterator_to_array($messages->list(['endpoint_id' => 'ep1', 'limit' => 2])->autoPaging(), false), 'id'));
+        self::assertCount(4, $http->requests);
+        self::assertNull($messages->list()->nextPage(), 'no pagination block = last page');
+    }
+
+    /** @return iterable<string, array{int, string, class-string<PlasgosApiException>}> */
+    public static function crmChannelsErrors(): iterable
+    {
+        yield 'channel_frozen' => [409, 'channel_frozen', ConflictException::class];
+        yield 'channel_limit_reached' => [409, 'channel_limit_reached', ConflictException::class];
+        yield 'managed_by_plaslink' => [409, 'managed_by_plaslink', ConflictException::class];
+        yield 'comment_rule_not_found' => [404, 'comment_rule_not_found', NotFoundException::class];
+        yield 'limit_reached' => [403, 'limit_reached', PermissionException::class];
+        yield 'return_url_not_allowed' => [400, 'return_url_not_allowed', BadRequestException::class];
+        yield 'unsupported_channel' => [422, 'unsupported_channel', ValidationException::class];
+        yield 'channel_provider_error' => [502, 'channel_provider_error', ChannelException::class];
+    }
+
+    /** @dataProvider crmChannelsErrors */
+    public function testCrmChannelsErrorCodes(int $status, string $code, string $class): void
+    {
+        $http = new RecordingClient([self::error($status, $code, 'invalid_request')]);
+        try {
+            $this->client($http, 0)->commentRules->create(self::RULE);
+            self::fail("{$class} expected");
+        } catch (PlasgosApiException $e) {
+            self::assertInstanceOf($class, $e);
+            self::assertNotInstanceOf(PlanException::class, $e);
+            self::assertSame($code, $e->errorCode);
+        }
+    }
+
+    public function testFrozenChannelIsNotRetried(): void
+    {
+        $http = new RecordingClient([self::error(409, 'channel_frozen', 'conflict')]);
+        try {
+            $this->client($http)->messages->send(['endpoint_id' => 'ep1', 'contact' => ['channel' => 'instagram', 'external_id' => '178'], 'content' => Content::text('Halo')]);
+            self::fail('ConflictException expected');
+        } catch (ConflictException) {
+            self::assertCount(1, $http->requests);
         }
     }
 

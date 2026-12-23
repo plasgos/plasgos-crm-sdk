@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plasgos\CrmSdk\Http;
 
 use GuzzleHttp\ClientInterface as GuzzleClientInterface;
+use Plasgos\CrmSdk\CursorPage;
 use Plasgos\CrmSdk\Exception\ChannelException;
 use Plasgos\CrmSdk\Exception\ExceptionFactory;
 use Plasgos\CrmSdk\Exception\PlasgosApiException;
@@ -108,6 +109,18 @@ final class ApiClient
         return new Page(
             $this->request('GET', $path, $query, options: $options),
             fn (int $page): Page => $this->requestPage($path, ['page' => $page] + $query, $options),
+        );
+    }
+
+    /**
+     * @param array<string, scalar|null> $query
+     * @return CursorPage<mixed>
+     */
+    public function requestCursorPage(string $path, array $query = [], ?RequestOptions $options = null): CursorPage
+    {
+        return new CursorPage(
+            $this->request('GET', $path, $query, options: $options),
+            fn (string $cursor): CursorPage => $this->requestCursorPage($path, array_merge($query, ['cursor' => $cursor]), $options),
         );
     }
 
