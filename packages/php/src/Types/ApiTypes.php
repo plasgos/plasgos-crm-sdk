@@ -1,7 +1,7 @@
 <?php
 
 // Dibangkitkan dari openapi/openapi-v3.json oleh scripts/generate-types.mjs — jangan diubah manual.
-// API 3.0.0-rc.2
+// API 3.0.0-rc.4
 
 declare(strict_types=1);
 
@@ -22,6 +22,10 @@ namespace Plasgos\CrmSdk\Types;
  *   total_pages: int,
  *   has_next_page: bool,
  *   has_prev_page: bool,
+ * }
+ * @phpstan-type CursorPagination array{
+ *   next_cursor: string|null,
+ *   has_next_page: bool,
  * }
  * @phpstan-type ErrorObject array{
  *   code: string,
@@ -55,7 +59,7 @@ namespace Plasgos\CrmSdk\Types;
  *     count?: int,
  *   },
  * }
- * @phpstan-type Scope 'account:read'|'channels:read'|'messages:read'|'messages:write'|'contacts:read'|'contacts:write'|'leads:read'|'leads:write'|'broadcasts:read'|'broadcasts:write'|'followups:read'|'followups:write'|'webhooks:manage'
+ * @phpstan-type Scope 'account:read'|'channels:read'|'channels:write'|'messages:read'|'messages:write'|'contacts:read'|'contacts:write'|'leads:read'|'leads:write'|'broadcasts:read'|'broadcasts:write'|'followups:read'|'followups:write'|'automations:read'|'automations:write'|'webhooks:manage'
  * @phpstan-type ChannelName 'whatsapp'|'instagram'|'messenger'|'webchat'|'email'
  * @phpstan-type Transport 'official'|'unofficial'
  * @phpstan-type Channel array{
@@ -81,6 +85,41 @@ namespace Plasgos\CrmSdk\Types;
  *   name: string|null,
  *   status_detail: string|null,
  *   created_at: string|null,
+ *   frozen_at: string|null,
+ *   picture_url: string|null,
+ *   scopes: list<string>,
+ * }
+ * @phpstan-type ConnectableChannel 'instagram'|'messenger'
+ * @phpstan-type ChannelConnectRequest array{
+ *   flow: ConnectableChannel,
+ *   return_url: string,
+ * }
+ * @phpstan-type ChannelConnectResponse array{
+ *   authorize_url: string,
+ *   state_expires_at: string|null,
+ * }
+ * @phpstan-type PendingChannelAccount array{
+ *   id: string,
+ *   name: string|null,
+ *   picture_url: string|null,
+ * }
+ * @phpstan-type ChannelSelectRequest array{
+ *   flow: ConnectableChannel,
+ *   account_id: string,
+ * }
+ * @phpstan-type ChannelDisconnectedEvent array{
+ *   endpoint_id: string,
+ *   channel: ChannelName,
+ *   reason: string|null,
+ * }
+ * @phpstan-type ChannelFrozenEvent array{
+ *   endpoint_id: string,
+ *   channel: ChannelName,
+ *   frozen_at: string|null,
+ * }
+ * @phpstan-type ChannelUnfrozenEvent array{
+ *   endpoint_id: string,
+ *   channel: ChannelName,
  * }
  * @phpstan-type Template array{
  *   id: string,
@@ -180,6 +219,7 @@ namespace Plasgos\CrmSdk\Types;
  *   created_at: string,
  *   timestamp: string|null,
  *   email: MessageEmail,
+ *   customer: MessageCustomer,
  * }
  * @phpstan-type ContactInput array{
  *   name?: string|null,
@@ -364,7 +404,7 @@ namespace Plasgos\CrmSdk\Types;
  *   stop_reason: string|null,
  *   client_reference: string|null,
  * }
- * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'|'webhook.test'
+ * @phpstan-type WebhookEventType 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'|'channel.connected'|'channel.disconnected'|'channel.frozen'|'channel.unfrozen'|'instagram.comment_replied'|'instagram.comment_reply_failed'|'webhook.test'
  * @phpstan-type WebhookInput array{
  *   url: string,
  *   events: list<WebhookSubscribableEvent>,
@@ -405,7 +445,7 @@ namespace Plasgos\CrmSdk\Types;
  *   code: string,
  *   message: string,
  * }
- * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'
+ * @phpstan-type WebhookSubscribableEvent 'message.received'|'message.status_updated'|'contact.created'|'contact.updated'|'lead.created'|'lead.stage_changed'|'deal.won'|'deal.lost'|'broadcast.completed'|'followup.enrollment.completed'|'followup.enrollment.stopped'|'webchat.visitor.identified'|'email.message.bounced'|'email.broadcast.completed'|'email.broadcast.unsubscribed'|'channel.connected'|'channel.disconnected'|'channel.frozen'|'channel.unfrozen'|'instagram.comment_replied'|'instagram.comment_reply_failed'
  * @phpstan-type DealEvent array{
  *   id?: string,
  *   title?: string|null,
@@ -450,6 +490,12 @@ namespace Plasgos\CrmSdk\Types;
  *   bcc?: list<string>,
  *   include_signature?: bool,
  * }
+ * @phpstan-type MessageCustomer array{
+ *   external_id: string,
+ *   name: string|null,
+ *   username: string|null,
+ *   picture_url: string|null,
+ * }|null
  * @phpstan-type MessageEmail array{
  *   subject: string|null,
  *   thread_key: string|null,
@@ -632,6 +678,106 @@ namespace Plasgos\CrmSdk\Types;
  *   email_domain?: string|null,
  *   unsubscribed_at?: string,
  * }
+ * @phpstan-type MediaItem array{
+ *   id: string,
+ *   media_type: string|null,
+ *   caption: string|null,
+ *   permalink: string|null,
+ *   thumbnail_url: string|null,
+ *   timestamp: string|null,
+ * }
+ * @phpstan-type CommentKeyword array{
+ *   match: 'contains'|'equals',
+ *   keyword: string,
+ * }
+ * @phpstan-type CommentButton array{
+ *   title: string,
+ *   url: string,
+ * }
+ * @phpstan-type CommentRuleInput array{
+ *   endpoint_id: string,
+ *   name: string,
+ *   enabled?: bool,
+ *   media_scope?: 'all'|'selected',
+ *   media_ids?: list<string>,
+ *   keywords: list<CommentKeyword>,
+ *   dm: array{
+ *     text: string,
+ *     button?: CommentButton|null,
+ *   },
+ *   public_reply?: array{
+ *     variants: list<string>,
+ *   },
+ *   once_per_user_per_media?: bool,
+ *   ignore_replies_in_thread?: bool,
+ *   metadata?: array<string, mixed>,
+ * }
+ * @phpstan-type CommentRulePatch array{
+ *   name?: string,
+ *   enabled?: bool,
+ *   media_scope?: 'all'|'selected',
+ *   media_ids?: list<string>,
+ *   keywords?: list<CommentKeyword>,
+ *   dm?: array{
+ *     text?: string,
+ *     button?: CommentButton|null,
+ *   },
+ *   public_reply?: array{
+ *     variants: list<string>,
+ *   },
+ *   once_per_user_per_media?: bool,
+ *   ignore_replies_in_thread?: bool,
+ *   metadata?: array<string, mixed>,
+ * }
+ * @phpstan-type CommentRule array{
+ *   id: string,
+ *   endpoint_id: string,
+ *   name: string,
+ *   enabled: bool,
+ *   media_scope: 'all'|'selected',
+ *   media_ids: list<string>,
+ *   keywords: list<CommentKeyword>,
+ *   dm: array{
+ *     text: string,
+ *     button: CommentButton|null,
+ *   },
+ *   public_reply: array{
+ *     variants: list<string>,
+ *   },
+ *   once_per_user_per_media: bool,
+ *   ignore_replies_in_thread: bool,
+ *   metadata: array<string, mixed>,
+ *   stats: array{
+ *     matched: int,
+ *     sent: int,
+ *     failed: int,
+ *     last_sent_at: string|null,
+ *   },
+ *   created_at: string,
+ *   updated_at: string,
+ * }
+ * @phpstan-type InstagramCommentReplied array{
+ *   rule_id: string,
+ *   endpoint_id: string,
+ *   media_id: string|null,
+ *   comment_id: string,
+ *   commenter: array{
+ *     id: string|null,
+ *     username: string|null,
+ *   },
+ *   message_id: string|null,
+ *   public_reply_id: string|null,
+ *   metadata: array<string, mixed>,
+ *   sent_at: string|null,
+ * }
+ * @phpstan-type InstagramCommentReplyFailed array{
+ *   rule_id: string,
+ *   endpoint_id: string,
+ *   media_id: string|null,
+ *   comment_id: string,
+ *   reason: 'window_expired'|'quota'|'frozen'|'meta_error',
+ *   meta_error: string|null,
+ * }
  * @phpstan-type GetMeQuery array<string, never>
  * @phpstan-type GetMeData Me
  * @phpstan-type GetMeMeta array{
@@ -640,6 +786,30 @@ namespace Plasgos\CrmSdk\Types;
  * @phpstan-type ListChannelsQuery array<string, never>
  * @phpstan-type ListChannelsData list<Channel>
  * @phpstan-type ListChannelsMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ConnectChannelQuery array<string, never>
+ * @phpstan-type ConnectChannelBody ChannelConnectRequest
+ * @phpstan-type ConnectChannelData ChannelConnectResponse
+ * @phpstan-type ConnectChannelMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ListPendingChannelAccountsQuery array{
+ *   flow?: ConnectableChannel,
+ * }
+ * @phpstan-type ListPendingChannelAccountsData array{
+ *   flow: ConnectableChannel,
+ *   accounts: list<PendingChannelAccount>,
+ * }
+ * @phpstan-type ListPendingChannelAccountsMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type SelectChannelAccountQuery array<string, never>
+ * @phpstan-type SelectChannelAccountBody ChannelSelectRequest
+ * @phpstan-type SelectChannelAccountData array{
+ *   endpoint: Endpoint,
+ * }
+ * @phpstan-type SelectChannelAccountMeta array{
  *   request_id: string,
  * }
  * @phpstan-type ListEndpointsQuery array{
@@ -660,6 +830,11 @@ namespace Plasgos\CrmSdk\Types;
  * @phpstan-type GetEndpointMeta array{
  *   request_id: string,
  * }
+ * @phpstan-type DisconnectEndpointQuery array<string, never>
+ * @phpstan-type DisconnectEndpointData mixed
+ * @phpstan-type DisconnectEndpointMeta array{
+ *   request_id: string,
+ * }
  * @phpstan-type ListEndpointTemplatesQuery array{
  *   category?: 'marketing'|'utility'|'authentication',
  *   search?: string,
@@ -671,6 +846,16 @@ namespace Plasgos\CrmSdk\Types;
  * @phpstan-type ListEndpointTemplatesMeta array{
  *   request_id: string,
  *   pagination: Pagination,
+ * }
+ * @phpstan-type ListEndpointMediaQuery array{
+ *   cursor?: string,
+ *   limit?: int,
+ * }
+ * @phpstan-type ListEndpointMediaData list<MediaItem>
+ * @phpstan-type ListEndpointMediaItem MediaItem
+ * @phpstan-type ListEndpointMediaMeta array{
+ *   request_id: string,
+ *   pagination: CursorPagination,
  * }
  * @phpstan-type ListTemplateVariablesQuery array<string, never>
  * @phpstan-type ListTemplateVariablesData list<TemplateVariable>
@@ -689,6 +874,19 @@ namespace Plasgos\CrmSdk\Types;
  * @phpstan-type GetMessageSendOptionsMeta array{
  *   request_id: string,
  * }
+ * @phpstan-type ListMessagesQuery array{
+ *   endpoint_id?: string,
+ *   contact?: string,
+ *   since?: string,
+ *   cursor?: string,
+ *   limit?: int,
+ * }
+ * @phpstan-type ListMessagesData list<Message>
+ * @phpstan-type ListMessagesItem Message
+ * @phpstan-type ListMessagesMeta array{
+ *   request_id: string,
+ *   pagination: CursorPagination,
+ * }
  * @phpstan-type SendMessageQuery array<string, never>
  * @phpstan-type SendMessageBody SendMessageRequest
  * @phpstan-type SendMessageData Message
@@ -701,6 +899,39 @@ namespace Plasgos\CrmSdk\Types;
  * @phpstan-type GetMessageQuery array<string, never>
  * @phpstan-type GetMessageData Message
  * @phpstan-type GetMessageMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type ListCommentRulesQuery array{
+ *   endpoint_id?: string,
+ *   cursor?: string,
+ *   limit?: int,
+ * }
+ * @phpstan-type ListCommentRulesData list<CommentRule>
+ * @phpstan-type ListCommentRulesItem CommentRule
+ * @phpstan-type ListCommentRulesMeta array{
+ *   request_id: string,
+ *   pagination: CursorPagination,
+ * }
+ * @phpstan-type CreateCommentRuleQuery array<string, never>
+ * @phpstan-type CreateCommentRuleBody CommentRuleInput
+ * @phpstan-type CreateCommentRuleData CommentRule
+ * @phpstan-type CreateCommentRuleMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type GetCommentRuleQuery array<string, never>
+ * @phpstan-type GetCommentRuleData CommentRule
+ * @phpstan-type GetCommentRuleMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type UpdateCommentRuleQuery array<string, never>
+ * @phpstan-type UpdateCommentRuleBody CommentRulePatch
+ * @phpstan-type UpdateCommentRuleData CommentRule
+ * @phpstan-type UpdateCommentRuleMeta array{
+ *   request_id: string,
+ * }
+ * @phpstan-type DeleteCommentRuleQuery array<string, never>
+ * @phpstan-type DeleteCommentRuleData mixed
+ * @phpstan-type DeleteCommentRuleMeta array{
  *   request_id: string,
  * }
  * @phpstan-type ListContactsQuery array{

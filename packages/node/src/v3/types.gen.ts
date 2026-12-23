@@ -1,5 +1,5 @@
 // Dibangkitkan dari openapi/openapi-v3.json oleh scripts/generate-types.mjs — jangan diubah manual.
-// API 3.0.0-rc.2
+// API 3.0.0-rc.4
 
 import type { TemplateContent } from "./content.js";
 
@@ -14,6 +14,11 @@ export type Pagination = {
   total_pages: number;
   has_next_page: boolean;
   has_prev_page: boolean;
+};
+
+export type CursorPagination = {
+  next_cursor: string | null;
+  has_next_page: boolean;
 };
 
 export type ErrorObject = {
@@ -53,7 +58,7 @@ export type Me = {
   };
 };
 
-export type Scope = "account:read" | "channels:read" | "messages:read" | "messages:write" | "contacts:read" | "contacts:write" | "leads:read" | "leads:write" | "broadcasts:read" | "broadcasts:write" | "followups:read" | "followups:write" | "webhooks:manage";
+export type Scope = "account:read" | "channels:read" | "channels:write" | "messages:read" | "messages:write" | "contacts:read" | "contacts:write" | "leads:read" | "leads:write" | "broadcasts:read" | "broadcasts:write" | "followups:read" | "followups:write" | "automations:read" | "automations:write" | "webhooks:manage";
 
 /** Daftar terbuka; channel baru bisa bertambah — perlakukan nilai yang belum dikenal sebagai channel lain, jangan gagal. `webchat` = widget chat di website tenant (identitas `external_id`: id pengunjung `vis_…` atau `uid:<widget_id>:<sub>` bila pengunjung login di website; berskop widget → sebut `endpoint_id`). `email` = kotak masuk email tenant (E7c): `external_id` = alamat email (huruf kecil) — berlaku di kotak masuk mana pun (tidak berskop), sama dengan penanda `email` di `ContactRef`. */
 export type ChannelName = "whatsapp" | "instagram" | "messenger" | "webchat" | "email";
@@ -92,9 +97,60 @@ export type Endpoint = {
   };
   /** Nama terverifikasi/akun di channel */
   name: string | null;
-  /** Status mentah dari penyedia (mis. connected, active, disconnected) */
+  /** Status mentah dari penyedia (mis. connected, active, disconnected), atau `frozen` = beku karena langganan CRM berakhir (`status: not_ready`) */
   status_detail: string | null;
   created_at: string | null;
+  /** Terisi selama titik kirim beku karena langganan CRM berakhir */
+  frozen_at: string | null;
+  picture_url: string | null;
+  /** Izin Meta yang diberikan (Instagram, Messenger); kosong untuk channel lain */
+  scopes: Array<string>;
+};
+
+/** Channel yang bisa dihubungkan lewat API */
+export type ConnectableChannel = "instagram" | "messenger";
+
+export type ChannelConnectRequest = {
+  flow: ConnectableChannel;
+  return_url: string;
+};
+
+export type ChannelConnectResponse = {
+  authorize_url: string;
+  /** Batas menyelesaikan login */
+  state_expires_at: string | null;
+};
+
+export type PendingChannelAccount = {
+  id: string;
+  name: string | null;
+  picture_url: string | null;
+};
+
+export type ChannelSelectRequest = {
+  flow: ConnectableChannel;
+  account_id: string;
+};
+
+/** Data event `channel.disconnected`. */
+export type ChannelDisconnectedEvent = {
+  endpoint_id: string;
+  channel: ChannelName;
+  /** `user` (diputus tenant), `deauthorized` / `revoked` (izin dicabut di Meta), `freeze_expired` (beku terlalu lama). Daftar terbuka. */
+  reason: string | null;
+};
+
+/** Data event `channel.frozen`: langganan CRM berakhir. */
+export type ChannelFrozenEvent = {
+  endpoint_id: string;
+  channel: ChannelName;
+  frozen_at: string | null;
+};
+
+/** Data event `channel.unfrozen`: titik kirim bisa dipakai lagi tanpa dihubungkan ulang. */
+export type ChannelUnfrozenEvent = {
+  endpoint_id: string;
+  channel: ChannelName;
 };
 
 export type Template = {
@@ -223,6 +279,7 @@ export type Message = {
   /** Waktu perubahan status terakhir yang tercatat. */
   timestamp: string | null;
   email: MessageEmail;
+  customer: MessageCustomer;
 };
 
 /** Minimal salah satu dari phone_number atau email. */
@@ -446,7 +503,7 @@ export type Enrollment = {
   client_reference: string | null;
 };
 
-export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed" | "webhook.test";
+export type WebhookEventType = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed" | "channel.connected" | "channel.disconnected" | "channel.frozen" | "channel.unfrozen" | "instagram.comment_replied" | "instagram.comment_reply_failed" | "webhook.test";
 
 export type WebhookInput = {
   /** Wajib https dan alamat publik (IP privat, localhost, `::ffff:`, CGNAT, dan hasil DNS ke alamat privat ditolak). Diperiksa lagi saat kirim. */
@@ -476,7 +533,7 @@ export type WebhookEvent = {
   type: WebhookEventType;
   api_version: "v3";
   created_at: string;
-  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed). */
+  /** Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed, Endpoint, ChannelDisconnectedEvent, ChannelFrozenEvent, ChannelUnfrozenEvent, InstagramCommentReplied, InstagramCommentReplyFailed). */
   data: Record<string, unknown>;
 };
 
@@ -497,7 +554,7 @@ export type RejectedRecipient = {
   message: string;
 };
 
-export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed";
+export type WebhookSubscribableEvent = "message.received" | "message.status_updated" | "contact.created" | "contact.updated" | "lead.created" | "lead.stage_changed" | "deal.won" | "deal.lost" | "broadcast.completed" | "followup.enrollment.completed" | "followup.enrollment.stopped" | "webchat.visitor.identified" | "email.message.bounced" | "email.broadcast.completed" | "email.broadcast.unsubscribed" | "channel.connected" | "channel.disconnected" | "channel.frozen" | "channel.unfrozen" | "instagram.comment_replied" | "instagram.comment_reply_failed";
 
 /** Data event `deal.won` / `deal.lost` (v3.0 belum punya endpoint deal). */
 export type DealEvent = {
@@ -563,6 +620,17 @@ export type EmailChannelOptions = {
   /** `false` = tanpa tanda tangan bawaan kotak masuk. */
   include_signature?: boolean;
 };
+
+/** Lawan bicara di Instagram & Messenger, sama untuk pesan masuk dan keluar. `null` untuk channel lain (ambil lewat `GET /contacts/{contact_id}`) dan di jawaban `POST /messages`. */
+export type MessageCustomer = {
+  /** Id pelanggan di akun ini (IGSID atau PSID). Pakai sebagai `contact.external_id` untuk membalas. */
+  external_id: string;
+  name: string | null;
+  /** Username Instagram tanpa `@`; selalu `null` di Messenger. */
+  username: string | null;
+  /** Foto profil dari Meta. Tautannya bisa kedaluwarsa. */
+  picture_url: string | null;
+} | null;
 
 /** Ringkasan email untuk pesan channel `email` (E7c); `null` untuk channel lain. Isi email ada di `content.text.body` (teks bersih, kutipan balasan sudah dipotong). */
 export type MessageEmail = {
@@ -778,6 +846,149 @@ export type EmailBroadcastUnsubscribed = {
   unsubscribed_at?: string;
 };
 
+export type MediaItem = {
+  id: string;
+  /** `IMAGE`, `VIDEO`, `CAROUSEL_ALBUM` */
+  media_type: string | null;
+  caption: string | null;
+  permalink: string | null;
+  /** Tautan CDN Meta, kedaluwarsa. Jangan disimpan. */
+  thumbnail_url: string | null;
+  timestamp: string | null;
+};
+
+export type CommentKeyword = {
+  /** `contains`: teks ini ada di mana pun dalam komentar ("harga" juga cocok dengan "berharga"). `equals`: seluruh komentar. */
+  match: "contains" | "equals";
+  /** Huruf besar/kecil dan spasi ganda diabaikan. */
+  keyword: string;
+};
+
+export type CommentButton = {
+  title: string;
+  url: string;
+};
+
+export type CommentRuleInput = {
+  /** Akun Instagram (id dari `GET /endpoints`) */
+  endpoint_id: string;
+  name: string;
+  enabled?: boolean;
+  media_scope?: "all" | "selected";
+  /** Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`. */
+  media_ids?: Array<string>;
+  /** Cukup salah satu yang cocok. */
+  keywords: Array<CommentKeyword>;
+  dm: {
+    /** Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter. */
+    text: string;
+    /** Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL. */
+    button?: CommentButton | null;
+  };
+  /** Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas. */
+  public_reply?: {
+    variants: Array<string>;
+  };
+  /** Satu DM per orang per post untuk aturan ini. */
+  once_per_user_per_media?: boolean;
+  /** Abaikan komentar yang membalas komentar lain. */
+  ignore_replies_in_thread?: boolean;
+  /** Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`. */
+  metadata?: Record<string, unknown>;
+};
+
+/** `endpoint_id` tidak bisa diubah; buat aturan baru untuk akun lain. */
+export type CommentRulePatch = {
+  name?: string;
+  enabled?: boolean;
+  media_scope?: "all" | "selected";
+  /** Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`. */
+  media_ids?: Array<string>;
+  /** Cukup salah satu yang cocok. */
+  keywords?: Array<CommentKeyword>;
+  dm?: {
+    /** Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter. */
+    text?: string;
+    /** Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL. */
+    button?: CommentButton | null;
+  };
+  /** Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas. */
+  public_reply?: {
+    variants: Array<string>;
+  };
+  /** Satu DM per orang per post untuk aturan ini. */
+  once_per_user_per_media?: boolean;
+  /** Abaikan komentar yang membalas komentar lain. */
+  ignore_replies_in_thread?: boolean;
+  /** Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`. */
+  metadata?: Record<string, unknown>;
+};
+
+export type CommentRule = {
+  id: string;
+  endpoint_id: string;
+  name: string;
+  enabled: boolean;
+  media_scope: "all" | "selected";
+  /** Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`. */
+  media_ids: Array<string>;
+  /** Cukup salah satu yang cocok. */
+  keywords: Array<CommentKeyword>;
+  dm: {
+    /** Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter. */
+    text: string;
+    /** Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL. */
+    button: CommentButton | null;
+  };
+  /** Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas. */
+  public_reply: {
+    variants: Array<string>;
+  };
+  /** Satu DM per orang per post untuk aturan ini. */
+  once_per_user_per_media: boolean;
+  /** Abaikan komentar yang membalas komentar lain. */
+  ignore_replies_in_thread: boolean;
+  /** Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`. */
+  metadata: Record<string, unknown>;
+  stats: {
+    /** Komentar yang cocok, termasuk yang dilewati karena orangnya sudah menerima DM */
+    matched: number;
+    sent: number;
+    failed: number;
+    last_sent_at: string | null;
+  };
+  created_at: string;
+  updated_at: string;
+};
+
+/** Data event `instagram.comment_replied`: DM untuk komentar terkirim. */
+export type InstagramCommentReplied = {
+  rule_id: string;
+  endpoint_id: string;
+  media_id: string | null;
+  comment_id: string;
+  commenter: {
+    id: string | null;
+    username: string | null;
+  };
+  message_id: string | null;
+  /** null bila tidak diatur atau gagal */
+  public_reply_id: string | null;
+  metadata: Record<string, unknown>;
+  sent_at: string | null;
+};
+
+/** Data event `instagram.comment_reply_failed`: komentar cocok tetapi DM tidak terkirim. Tidak dicoba lagi otomatis. */
+export type InstagramCommentReplyFailed = {
+  rule_id: string;
+  endpoint_id: string;
+  media_id: string | null;
+  comment_id: string;
+  /** `window_expired`: lewat 7 hari. `quota`: batas harian habis atau fitur di luar paket. `frozen`: akun beku. `meta_error`: Meta menolak, lihat `meta_error`. */
+  reason: "window_expired" | "quota" | "frozen" | "meta_error";
+  meta_error: string | null;
+};
+
 /** Query, body, `data` dan `meta` respons sukses per operasi (operationId OpenAPI). */
 export interface Operations {
   /** GET /me */
@@ -792,6 +1003,34 @@ export interface Operations {
     query: Record<string, never>;
     body: never;
     data: Array<Channel>;
+    meta: Meta;
+  };
+  /** POST /channels/connect */
+  connectChannel: {
+    query: Record<string, never>;
+    body: ChannelConnectRequest;
+    data: ChannelConnectResponse;
+    meta: Meta;
+  };
+  /** GET /channels/connect/pending */
+  listPendingChannelAccounts: {
+    query: {
+      flow?: ConnectableChannel;
+    };
+    body: never;
+    data: {
+      flow: ConnectableChannel;
+      accounts: Array<PendingChannelAccount>;
+    };
+    meta: Meta;
+  };
+  /** POST /channels/connect/select */
+  selectChannelAccount: {
+    query: Record<string, never>;
+    body: ChannelSelectRequest;
+    data: {
+      endpoint: Endpoint;
+    };
     meta: Meta;
   };
   /** GET /endpoints */
@@ -818,6 +1057,13 @@ export interface Operations {
     data: Endpoint;
     meta: Meta;
   };
+  /** DELETE /endpoints/{endpoint_id} */
+  disconnectEndpoint: {
+    query: Record<string, never>;
+    body: never;
+    data: unknown;
+    meta: Meta;
+  };
   /** GET /endpoints/{endpoint_id}/templates */
   listEndpointTemplates: {
     query: {
@@ -831,6 +1077,20 @@ export interface Operations {
     item: Template;
     meta: Meta & {
       pagination: Pagination;
+    };
+  };
+  /** GET /endpoints/{endpoint_id}/media */
+  listEndpointMedia: {
+    query: {
+      /** `next_cursor` dari halaman sebelumnya (jangan diurai). */
+      cursor?: string;
+      limit?: number;
+    };
+    body: never;
+    data: Array<MediaItem>;
+    item: MediaItem;
+    meta: Meta & {
+      pagination: CursorPagination;
     };
   };
   /** GET /template-variables */
@@ -856,6 +1116,25 @@ export interface Operations {
     data: SendOptions;
     meta: Meta;
   };
+  /** GET /messages */
+  listMessages: {
+    query: {
+      endpoint_id?: string;
+      /** `<channel>:<external_id>` — batasi ke satu pelanggan. Tak dikenal → daftar kosong. */
+      contact?: string;
+      /** ISO 8601. Bawaan dan paling lama 30 hari ke belakang; lebih lama → `422 validation_failed`. */
+      since?: string;
+      /** `next_cursor` dari halaman sebelumnya (jangan diurai). */
+      cursor?: string;
+      limit?: number;
+    };
+    body: never;
+    data: Array<Message>;
+    item: Message;
+    meta: Meta & {
+      pagination: CursorPagination;
+    };
+  };
   /** POST /messages */
   sendMessage: {
     query: Record<string, never>;
@@ -872,6 +1151,50 @@ export interface Operations {
     query: Record<string, never>;
     body: never;
     data: Message;
+    meta: Meta;
+  };
+  /** GET /comment-rules */
+  listCommentRules: {
+    query: {
+      /** Batasi ke satu akun Instagram */
+      endpoint_id?: string;
+      /** `next_cursor` dari halaman sebelumnya (jangan diurai). */
+      cursor?: string;
+      limit?: number;
+    };
+    body: never;
+    data: Array<CommentRule>;
+    item: CommentRule;
+    meta: Meta & {
+      pagination: CursorPagination;
+    };
+  };
+  /** POST /comment-rules */
+  createCommentRule: {
+    query: Record<string, never>;
+    body: CommentRuleInput;
+    data: CommentRule;
+    meta: Meta;
+  };
+  /** GET /comment-rules/{rule_id} */
+  getCommentRule: {
+    query: Record<string, never>;
+    body: never;
+    data: CommentRule;
+    meta: Meta;
+  };
+  /** PATCH /comment-rules/{rule_id} */
+  updateCommentRule: {
+    query: Record<string, never>;
+    body: CommentRulePatch;
+    data: CommentRule;
+    meta: Meta;
+  };
+  /** DELETE /comment-rules/{rule_id} */
+  deleteCommentRule: {
+    query: Record<string, never>;
+    body: never;
+    data: unknown;
     meta: Meta;
   };
   /** GET /contacts */

@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Plasgos CRM Integration API",
-    "version": "3.0.0-rc.2",
+    "version": "3.0.0-rc.4",
     "summary": "API publik Plasgos CRM untuk pihak ketiga (WordPress, SDK, sistem klien).",
-    "description": "**Status: kandidat rilis (3.0.0-rc.2).** Seluruh operasi di dokumen ini sudah terimplementasi; belum dirilis ke production. Dokumen modul: `server/modules/api_integration/docs/API_INTEGRATION_V3.md`; rancangan & rencana: repo plasgos-wordpress `docs/02` & `docs/05`.\n\n## Perubahan rc.2 (dari rc.1)\n- **Satu objek `contact`** untuk menyebut \"siapa\" di `POST /messages`, `POST /leads`, `POST /followups/{id}/enrollments` (menggantikan `recipient` + `identity` + `create_contact`, dan `contact_id` | `contact`). Kueri `send-options` & `lookup` memakai kunci yang sama (`send-options` kini juga menerima `email`).\n- **`meta.created`** seragam (upsert kontak: menggantikan `meta.operation`; kirim pesan: `true`).\n- Bentuk penerima salah → `422 validation_failed` (dulu `recipient_invalid` / `lookup_invalid`).\n- Katalog kode galat: `components.x-error-codes`.\n\n## Autentikasi\nSetiap permintaan (kecuali `GET /openapi.json`) membawa tiga header:\n\n| Header | Isi |\n|---|---|\n| `Plasgos-Api-Key` | api key (64 hex) |\n| `Plasgos-Timestamp` | detik Unix |\n| `Plasgos-Signature` | `v1=` + hex(HMAC-SHA256(secret, string_to_sign)) |\n\n```\nstring_to_sign = timestamp + \"\\n\" + METHOD + \"\\n\" + request_target + \"\\n\" + hex(sha256(raw_body))\n```\n`request_target` = path + query persis seperti dikirim (mis. `/api/v3/contacts?page=2`).\nTanpa body → sha256 dari string kosong. Selisih waktu > 300 detik → `401 signature_expired`.\n\n## Bentuk respons\nSukses: `{ success: true, message, data, meta }`. Galat: `{ success: false, message, error, meta }`.\nProgram bercabang dari `error.code`, bukan dari `message`. Klien WAJIB mengabaikan field yang\ntidak dikenal (respons hanya bertambah dalam v3).\n\n## Idempotensi\n`POST` pembuat/pengirim menerima `Idempotency-Key` (disimpan 24 jam per kunci API).\n",
+    "description": "**Status: kandidat rilis (3.0.0-rc.4).** Seluruh operasi di dokumen ini sudah terimplementasi; belum dirilis ke production. Dokumen modul: `server/modules/api_integration/docs/API_INTEGRATION_V3.md`; rancangan & rencana: repo plasgos-wordpress `docs/02` & `docs/05`.\n\n## Perubahan rc.4 (dari rc.3) — hanya tambahan\n- Komentar Instagram → DM: `GET/POST /comment-rules`, `GET/PATCH/DELETE /comment-rules/{rule_id}` (scope `automations:read` / `automations:write`).\n- `GET /endpoints/{endpoint_id}/media`: post & reel akun Instagram.\n- Event `instagram.comment_replied`, `instagram.comment_reply_failed`; kode galat `comment_rule_not_found`, `limit_reached`.\n\n## Perubahan rc.3 (dari rc.2) — hanya tambahan\n- Hubungkan dan putuskan Instagram/Messenger: `POST /channels/connect`, `GET /channels/connect/pending`, `POST /channels/connect/select`, `DELETE /endpoints/{endpoint_id}` (scope `channels:write`).\n- `GET /messages`: riwayat pesan per titik kirim, dengan kursor.\n- `Endpoint`: `frozen_at`, `picture_url`, `scopes`; event `channel.connected`, `channel.disconnected`, `channel.frozen`, `channel.unfrozen`.\n- **Kunci terbitan Plaslink** (tidak berlaku untuk kunci yang dibuat tenant di dashboard): hanya melihat dan memakai akun yang dihubungkan dari Plaslink — akun lain dijawab `404 endpoint_not_found` / `message_not_found`. Kuota harian dan 5 tempat webhook-nya terpisah dari milik tenant; webhook-nya hanya menerima kejadian di akun itu (tanpa kontak, lead, dan deal).\n- Kode galat baru: `channel_limit_reached`, `managed_by_plaslink`.\n\n## Perubahan rc.2 (dari rc.1)\n- **Satu objek `contact`** untuk menyebut \"siapa\" di `POST /messages`, `POST /leads`, `POST /followups/{id}/enrollments` (menggantikan `recipient` + `identity` + `create_contact`, dan `contact_id` | `contact`). Kueri `send-options` & `lookup` memakai kunci yang sama (`send-options` kini juga menerima `email`).\n- **`meta.created`** seragam (upsert kontak: menggantikan `meta.operation`; kirim pesan: `true`).\n- Bentuk penerima salah → `422 validation_failed` (dulu `recipient_invalid` / `lookup_invalid`).\n- Katalog kode galat: `components.x-error-codes`.\n\n## Autentikasi\nSetiap permintaan (kecuali `GET /openapi.json`) membawa tiga header:\n\n| Header | Isi |\n|---|---|\n| `Plasgos-Api-Key` | api key (64 hex) |\n| `Plasgos-Timestamp` | detik Unix |\n| `Plasgos-Signature` | `v1=` + hex(HMAC-SHA256(secret, string_to_sign)) |\n\n```\nstring_to_sign = timestamp + \"\\n\" + METHOD + \"\\n\" + request_target + \"\\n\" + hex(sha256(raw_body))\n```\n`request_target` = path + query persis seperti dikirim (mis. `/api/v3/contacts?page=2`).\nTanpa body → sha256 dari string kosong. Selisih waktu > 300 detik → `401 signature_expired`.\n\n## Bentuk respons\nSukses: `{ success: true, message, data, meta }`. Galat: `{ success: false, message, error, meta }`.\nProgram bercabang dari `error.code`, bukan dari `message`. Klien WAJIB mengabaikan field yang\ntidak dikenal (respons hanya bertambah dalam v3).\n\n## Idempotensi\n`POST` pembuat/pengirim menerima `Idempotency-Key` (disimpan 24 jam per kunci API).\n",
     "contact": {
       "name": "Plasgos",
       "url": "https://plasgos.co.id"
@@ -36,6 +36,10 @@
     {
       "name": "Pesan",
       "description": "Kirim pesan omnichannel satu-satu."
+    },
+    {
+      "name": "Komentar Instagram",
+      "description": "Komentar berisi kata kunci di post/reel → satu DM otomatis. Fitur paket `channel.instagram_comment_reply`; scope `automations:read` / `automations:write`. Aturan Meta: satu DM per komentar, paling lambat 7 hari setelah komentar; pesan lanjutan hanya setelah orangnya membalas. Kunci tenant dan kunci Plaslink hanya melihat aturan buatannya sendiri."
     },
     {
       "name": "Kontak"
@@ -234,6 +238,265 @@
         }
       }
     },
+    "/channels/connect": {
+      "post": {
+        "tags": [
+          "Channel"
+        ],
+        "operationId": "connectChannel",
+        "summary": "Mulai menghubungkan akun Instagram / Halaman Messenger",
+        "description": "Scope `channels:write`. Buka `authorize_url` di browser pengguna; setelah login Meta, browser dikembalikan ke `return_url` dengan `meta_connected=1&endpoint_id=<id akun>` — atau `meta_connected=1&meta_pending=select_account&accounts=<n>` bila Halaman harus dipilih dulu (lanjutkan ke `/channels/connect/pending`) — atau `meta_error`.\nOrigin `return_url` harus sudah didaftarkan di server → selain itu `400 return_url_not_allowed`. Channel di luar paket → `403 not_entitled`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelConnectRequest"
+              },
+              "example": {
+                "flow": "instagram",
+                "return_url": "https://app.contoh.id/integrasi/selesai?attempt=1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Alamat login Meta",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChannelConnectResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/channels/connect/pending": {
+      "get": {
+        "tags": [
+          "Channel"
+        ],
+        "operationId": "listPendingChannelAccounts",
+        "summary": "Akun yang ditemukan dan menunggu dipilih",
+        "description": "Scope `channels:write`. Daftar kosong bila tak ada pilihan yang tertunda.",
+        "parameters": [
+          {
+            "name": "flow",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectableChannel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "flow",
+                            "accounts"
+                          ],
+                          "properties": {
+                            "flow": {
+                              "$ref": "#/components/schemas/ConnectableChannel"
+                            },
+                            "accounts": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/PendingChannelAccount"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/channels/connect/select": {
+      "post": {
+        "tags": [
+          "Channel"
+        ],
+        "operationId": "selectChannelAccount",
+        "summary": "Hubungkan satu akun dari daftar tertunda",
+        "description": "Scope `channels:write`. `account_id` di luar daftar `/channels/connect/pending` → `422 validation_failed`; batas akun tercapai → `409 channel_limit_reached`; Meta menolak → `502 channel_provider_error`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelSelectRequest"
+              },
+              "example": {
+                "flow": "messenger",
+                "account_id": "102030405060708"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Akun terhubung",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "endpoint"
+                          ],
+                          "properties": {
+                            "endpoint": {
+                              "$ref": "#/components/schemas/Endpoint"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    },
     "/endpoints": {
       "get": {
         "tags": [
@@ -393,6 +656,54 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Channel"
+        ],
+        "operationId": "disconnectEndpoint",
+        "summary": "Putuskan akun Instagram / Messenger",
+        "description": "Scope `channels:write`. Riwayat percakapan tetap ada. Channel lain → `422 unsupported_channel` (diputus dari dashboard). Event `channel.disconnected` dengan `reason: user`. Akun yang dihubungkan dari Plaslink → `409 managed_by_plaslink` bagi kunci tenant. Akun yang dipakai CRM dan Plaslink sekaligus hanya dilepas dari pihak yang memutus: tetap `204`, tanpa event, dan tetap jalan untuk pihak lain.",
+        "responses": {
+          "204": {
+            "description": "Terputus",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
       }
     },
     "/endpoints/{endpoint_id}/templates": {
@@ -488,6 +799,124 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/endpoints/{endpoint_id}/media": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EndpointId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "listEndpointMedia",
+        "summary": "Daftar post & reel akun Instagram",
+        "description": "Scope `channels:read`. Terbaru dulu, untuk memilih `media_ids` aturan komentar. Channel lain → `422 unsupported_channel`; Instagram tak bisa dibaca → `502 channel_provider_error`.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` dari halaman sebelumnya (jangan diurai).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/MediaItem"
+                          }
+                        },
+                        "meta": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Meta"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "pagination"
+                              ],
+                              "properties": {
+                                "pagination": {
+                                  "$ref": "#/components/schemas/CursorPagination"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -685,6 +1114,107 @@
       }
     },
     "/messages": {
+      "get": {
+        "tags": [
+          "Pesan"
+        ],
+        "operationId": "listMessages",
+        "summary": "Riwayat pesan satu titik kirim",
+        "description": "Scope `messages:read`. Tertua dulu, tanpa catatan internal. Berguna untuk menyusul pesan yang masuk saat titik kirim beku atau webhook tak sampai. Ulangi dengan `cursor` = `next_cursor` sampai `has_next_page` = false.",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "query",
+            "description": "`<channel>:<external_id>` — batasi ke satu pelanggan. Tak dikenal → daftar kosong.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "instagram:17841400000000001"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "ISO 8601. Bawaan dan paling lama 30 hari ke belakang; lebih lama → `422 validation_failed`.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` dari halaman sebelumnya (jangan diurai).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "post": {
         "tags": [
           "Pesan"
@@ -885,6 +1415,7 @@
                     "error": null,
                     "client_reference": "wc_order_1234_processing",
                     "email": null,
+                    "customer": null,
                     "created_at": "2026-10-09T03:15:00.000Z",
                     "timestamp": "2026-10-09T03:15:00.000Z"
                   },
@@ -995,6 +1526,402 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/comment-rules": {
+      "get": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "listCommentRules",
+        "summary": "Daftar aturan komentar",
+        "description": "Scope `automations:read`. Terbaru dulu.",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "query",
+            "description": "Batasi ke satu akun Instagram",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` dari halaman sebelumnya (jangan diurai).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CommentRule"
+                          }
+                        },
+                        "meta": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Meta"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "pagination"
+                              ],
+                              "properties": {
+                                "pagination": {
+                                  "$ref": "#/components/schemas/CursorPagination"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "createCommentRule",
+        "summary": "Buat aturan komentar",
+        "description": "Scope `automations:write`. Aturan aktif melewati paket → `403 limit_reached` (`details.used`, `details.limit`); fitur di luar paket → `403 not_entitled`. Beberapa aturan cocok pada satu komentar → hanya aturan tertua yang dijalankan.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dibuat",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/CommentRule"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/comment-rules/{rule_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/CommentRuleId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "getCommentRule",
+        "summary": "Detail aturan komentar",
+        "description": "Scope `automations:read`. `stats` dihitung sejak aturan dibuat.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/CommentRule"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "updateCommentRule",
+        "summary": "Ubah aturan komentar",
+        "description": "Scope `automations:write`. Hanya field yang dikirim yang berubah; `dm` boleh sebagian (`{\"dm\": {\"button\": null}}` menghapus tombol), sedangkan `keywords`, `media_ids`, `public_reply`, dan `metadata` diganti utuh. Batas isi diperiksa pada hasil gabungannya. Mengaktifkan aturan memeriksa batas paket (`403 limit_reached`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRulePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/CommentRule"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Komentar Instagram"
+        ],
+        "operationId": "deleteCommentRule",
+        "summary": "Hapus aturan komentar",
+        "description": "Scope `automations:write`. Berhenti berlaku saat itu juga; DM yang sudah terkirim tidak ditarik.",
+        "responses": {
+          "204": {
+            "description": "Terhapus",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -3024,7 +3951,7 @@
         ],
         "operationId": "createWebhook",
         "summary": "Daftarkan URL webhook",
-        "description": "Maksimal 5 per tenant (`409 webhook_limit_reached`). Hanya `https` ke alamat publik (`422 webhook_url_invalid`). `signing_secret` hanya muncul di respons ini — simpan.",
+        "description": "Maksimal 5 per tenant untuk tiap penerbit kunci (`409 webhook_limit_reached`). Hanya `https` ke alamat publik (`422 webhook_url_invalid`). `signing_secret` hanya muncul di respons ini — simpan.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4951,7 +5878,7 @@
     "event": {
       "post": {
         "summary": "Event yang dikirim Plasgos CRM ke URL langganan",
-        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`), EmailMessageBounced (`email.message.bounced`), EmailBroadcast (`email.broadcast.completed`, semua broadcast email — dashboard & API), EmailBroadcastUnsubscribed (`email.broadcast.unsubscribed`). Email MASUK dikirim sebagai `message.received` (`channel: email`, objek `email` berisi subjek & pengirim). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n",
+        "description": "Header: `Plasgos-Webhook-Id`, `Plasgos-Webhook-Timestamp`, `Plasgos-Webhook-Signature`\n(`v1=` + hex(HMAC-SHA256(signing_secret, id + \".\" + timestamp + \".\" + raw_body)); dua nilai dipisah koma selama 24 jam setelah rotasi secret).\nBalas 2xx dalam 10 detik; redirect tidak diikuti. Gagal → dicoba lagi 8× (1 mnt, 5 mnt, 30 mnt, 1, 2, 4, 8, 8 jam) dengan `id` & isi yang sama — abaikan `id` yang sudah diproses.\nLangganan yang gagal terus selama 3 hari dinonaktifkan (`disabled_reason: too_many_failures`); aktifkan lagi lewat `PATCH /webhooks/{id}` `{\"enabled\": true}`.\n`data` dibangun saat percobaan pertama, bentuknya sama dengan GET di API: Message (`message.*`), Contact (`contact.*`), Lead (`lead.*`), Broadcast (`broadcast.completed`, hanya broadcast buatan API), Enrollment (`followup.enrollment.*`), DealEvent (`deal.*`), WebchatVisitorIdentified (`webchat.visitor.identified`), EmailMessageBounced (`email.message.bounced`), EmailBroadcast (`email.broadcast.completed`, semua broadcast email — dashboard & API), EmailBroadcastUnsubscribed (`email.broadcast.unsubscribed`), Endpoint (`channel.connected`), ChannelDisconnectedEvent (`channel.disconnected`), ChannelFrozenEvent (`channel.frozen`), ChannelUnfrozenEvent (`channel.unfrozen`). Email MASUK dikirim sebagai `message.received` (`channel: email`, objek `email` berisi subjek & pengirim). Status pesan \"dibaca sampai\" (Instagram/Messenger) tanpa id pesan tidak dikirim.\n\nEvent `instagram.comment_*` memakai InstagramCommentReplied / InstagramCommentReplyFailed dan hanya dikirim ke webhook milik pembuat aturannya (tenant atau Plaslink).",
         "parameters": [
           {
             "name": "Plasgos-Webhook-Id",
@@ -5008,6 +5935,7 @@
                   "error": null,
                   "client_reference": null,
                   "email": null,
+                  "customer": null,
                   "created_at": "2026-10-09T03:15:00.000Z",
                   "timestamp": "2026-10-09T03:15:00.000Z"
                 }
@@ -5119,6 +6047,16 @@
         "schema": {
           "type": "string"
         }
+      },
+      "CommentRuleId": {
+        "name": "rule_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^cr_[0-9a-f]{24}$"
+        },
+        "example": "cr_6a0000000000000000000001"
       }
     },
     "headers": {
@@ -5425,6 +6363,24 @@
           }
         }
       },
+      "CursorPagination": {
+        "type": "object",
+        "required": [
+          "next_cursor",
+          "has_next_page"
+        ],
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_next_page": {
+            "type": "boolean"
+          }
+        }
+      },
       "SuccessEnvelope": {
         "type": "object",
         "required": [
@@ -5685,6 +6641,7 @@
         "enum": [
           "account:read",
           "channels:read",
+          "channels:write",
           "messages:read",
           "messages:write",
           "contacts:read",
@@ -5695,6 +6652,8 @@
           "broadcasts:write",
           "followups:read",
           "followups:write",
+          "automations:read",
+          "automations:write",
           "webhooks:manage"
         ]
       },
@@ -5764,6 +6723,9 @@
           "status",
           "status_detail",
           "capabilities",
+          "frozen_at",
+          "picture_url",
+          "scopes",
           "created_at"
         ],
         "properties": {
@@ -5847,7 +6809,7 @@
               "string",
               "null"
             ],
-            "description": "Status mentah dari penyedia (mis. connected, active, disconnected)"
+            "description": "Status mentah dari penyedia (mis. connected, active, disconnected), atau `frozen` = beku karena langganan CRM berakhir (`status: not_ready`)"
           },
           "created_at": {
             "type": [
@@ -5855,6 +6817,181 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "frozen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Terisi selama titik kirim beku karena langganan CRM berakhir"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Izin Meta yang diberikan (Instagram, Messenger); kosong untuk channel lain"
+          }
+        }
+      },
+      "ConnectableChannel": {
+        "type": "string",
+        "enum": [
+          "instagram",
+          "messenger"
+        ],
+        "description": "Channel yang bisa dihubungkan lewat API"
+      },
+      "ChannelConnectRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flow",
+          "return_url"
+        ],
+        "properties": {
+          "flow": {
+            "$ref": "#/components/schemas/ConnectableChannel"
+          },
+          "return_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          }
+        }
+      },
+      "ChannelConnectResponse": {
+        "type": "object",
+        "required": [
+          "authorize_url",
+          "state_expires_at"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "state_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Batas menyelesaikan login"
+          }
+        }
+      },
+      "PendingChannelAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "picture_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChannelSelectRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flow",
+          "account_id"
+        ],
+        "properties": {
+          "flow": {
+            "$ref": "#/components/schemas/ConnectableChannel"
+          },
+          "account_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "ChannelDisconnectedEvent": {
+        "type": "object",
+        "description": "Data event `channel.disconnected`.",
+        "required": [
+          "endpoint_id",
+          "channel",
+          "reason"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ChannelName"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`user` (diputus tenant), `deauthorized` / `revoked` (izin dicabut di Meta), `freeze_expired` (beku terlalu lama). Daftar terbuka."
+          }
+        }
+      },
+      "ChannelFrozenEvent": {
+        "type": "object",
+        "description": "Data event `channel.frozen`: langganan CRM berakhir.",
+        "required": [
+          "endpoint_id",
+          "channel",
+          "frozen_at"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ChannelName"
+          },
+          "frozen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ChannelUnfrozenEvent": {
+        "type": "object",
+        "description": "Data event `channel.unfrozen`: titik kirim bisa dipakai lagi tanpa dihubungkan ulang.",
+        "required": [
+          "endpoint_id",
+          "channel"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ChannelName"
           }
         }
       },
@@ -6358,6 +7495,7 @@
           "error",
           "client_reference",
           "email",
+          "customer",
           "created_at",
           "timestamp"
         ],
@@ -6435,8 +7573,47 @@
           },
           "email": {
             "$ref": "#/components/schemas/MessageEmail"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/MessageCustomer"
           }
         }
+      },
+      "MessageListResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuccessEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              },
+              "meta": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Meta"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "pagination"
+                    ],
+                    "properties": {
+                      "pagination": {
+                        "$ref": "#/components/schemas/CursorPagination"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "ContactInput": {
         "type": "object",
@@ -7542,6 +8719,12 @@
           "email.message.bounced",
           "email.broadcast.completed",
           "email.broadcast.unsubscribed",
+          "channel.connected",
+          "channel.disconnected",
+          "channel.frozen",
+          "channel.unfrozen",
+          "instagram.comment_replied",
+          "instagram.comment_reply_failed",
           "webhook.test"
         ]
       },
@@ -7671,7 +8854,7 @@
             "format": "date-time"
           },
           "data": {
-            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed).",
+            "description": "Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed, Endpoint, ChannelDisconnectedEvent, ChannelFrozenEvent, ChannelUnfrozenEvent, InstagramCommentReplied, InstagramCommentReplyFailed).",
             "type": "object"
           }
         }
@@ -7778,7 +8961,13 @@
           "webchat.visitor.identified",
           "email.message.bounced",
           "email.broadcast.completed",
-          "email.broadcast.unsubscribed"
+          "email.broadcast.unsubscribed",
+          "channel.connected",
+          "channel.disconnected",
+          "channel.frozen",
+          "channel.unfrozen",
+          "instagram.comment_replied",
+          "instagram.comment_reply_failed"
         ]
       },
       "DealEvent": {
@@ -8040,6 +9229,45 @@
           }
         },
         "additionalProperties": false
+      },
+      "MessageCustomer": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Lawan bicara di Instagram & Messenger, sama untuk pesan masuk dan keluar. `null` untuk channel lain (ambil lewat `GET /contacts/{contact_id}`) dan di jawaban `POST /messages`.",
+        "required": [
+          "external_id",
+          "name",
+          "username",
+          "picture_url"
+        ],
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "description": "Id pelanggan di akun ini (IGSID atau PSID). Pakai sebagai `contact.external_id` untuk membalas."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Username Instagram tanpa `@`; selalu `null` di Messenger."
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Foto profil dari Meta. Tautannya bisa kedaluwarsa."
+          }
+        }
       },
       "MessageEmail": {
         "type": [
@@ -8922,6 +10150,582 @@
           }
         },
         "description": "Tanpa alamat email — ambil lewat `GET /contacts/{contact_id}`."
+      },
+      "MediaItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "media_type",
+          "caption",
+          "permalink",
+          "thumbnail_url",
+          "timestamp"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`IMAGE`, `VIDEO`, `CAROUSEL_ALBUM`"
+          },
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permalink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thumbnail_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tautan CDN Meta, kedaluwarsa. Jangan disimpan."
+          },
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "CommentKeyword": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "match",
+          "keyword"
+        ],
+        "properties": {
+          "match": {
+            "type": "string",
+            "enum": [
+              "contains",
+              "equals"
+            ],
+            "description": "`contains`: teks ini ada di mana pun dalam komentar (\"harga\" juga cocok dengan \"berharga\"). `equals`: seluruh komentar."
+          },
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Huruf besar/kecil dan spasi ganda diabaikan."
+          }
+        }
+      },
+      "CommentButton": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 800
+          }
+        }
+      },
+      "CommentRuleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "endpoint_id",
+          "name",
+          "keywords",
+          "dm"
+        ],
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "description": "Akun Instagram (id dari `GET /endpoints`)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "media_scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "selected"
+            ],
+            "default": "all"
+          },
+          "media_ids": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`."
+          },
+          "keywords": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/CommentKeyword"
+            },
+            "description": "Cukup salah satu yang cocok."
+          },
+          "dm": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter."
+              },
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CommentButton"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL."
+              }
+            }
+          },
+          "public_reply": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "variants"
+            ],
+            "properties": {
+              "variants": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            },
+            "description": "Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."
+          },
+          "once_per_user_per_media": {
+            "type": "boolean",
+            "default": true,
+            "description": "Satu DM per orang per post untuk aturan ini."
+          },
+          "ignore_replies_in_thread": {
+            "type": "boolean",
+            "default": true,
+            "description": "Abaikan komentar yang membalas komentar lain."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`."
+          }
+        }
+      },
+      "CommentRulePatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "`endpoint_id` tidak bisa diubah; buat aturan baru untuk akun lain.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "media_scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "selected"
+            ]
+          },
+          "media_ids": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`."
+          },
+          "keywords": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/CommentKeyword"
+            },
+            "description": "Cukup salah satu yang cocok."
+          },
+          "dm": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter."
+              },
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CommentButton"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL."
+              }
+            }
+          },
+          "public_reply": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "variants"
+            ],
+            "properties": {
+              "variants": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            },
+            "description": "Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."
+          },
+          "once_per_user_per_media": {
+            "type": "boolean",
+            "description": "Satu DM per orang per post untuk aturan ini."
+          },
+          "ignore_replies_in_thread": {
+            "type": "boolean",
+            "description": "Abaikan komentar yang membalas komentar lain."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`."
+          }
+        }
+      },
+      "CommentRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "endpoint_id",
+          "name",
+          "enabled",
+          "media_scope",
+          "media_ids",
+          "keywords",
+          "dm",
+          "public_reply",
+          "once_per_user_per_media",
+          "ignore_replies_in_thread",
+          "metadata",
+          "stats",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "cr_6a0000000000000000000001"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "media_scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "selected"
+            ]
+          },
+          "media_ids": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`."
+          },
+          "keywords": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/CommentKeyword"
+            },
+            "description": "Cukup salah satu yang cocok."
+          },
+          "dm": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "button"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter."
+              },
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CommentButton"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL."
+              }
+            }
+          },
+          "public_reply": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "variants"
+            ],
+            "properties": {
+              "variants": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            },
+            "description": "Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."
+          },
+          "once_per_user_per_media": {
+            "type": "boolean",
+            "description": "Satu DM per orang per post untuk aturan ini."
+          },
+          "ignore_replies_in_thread": {
+            "type": "boolean",
+            "description": "Abaikan komentar yang membalas komentar lain."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`."
+          },
+          "stats": {
+            "type": "object",
+            "required": [
+              "matched",
+              "sent",
+              "failed",
+              "last_sent_at"
+            ],
+            "properties": {
+              "matched": {
+                "type": "integer",
+                "description": "Komentar yang cocok, termasuk yang dilewati karena orangnya sudah menerima DM"
+              },
+              "sent": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "last_sent_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstagramCommentReplied": {
+        "type": "object",
+        "description": "Data event `instagram.comment_replied`: DM untuk komentar terkirim.",
+        "required": [
+          "rule_id",
+          "endpoint_id",
+          "media_id",
+          "comment_id",
+          "commenter",
+          "message_id",
+          "public_reply_id",
+          "metadata",
+          "sent_at"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "media_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "commenter": {
+            "type": "object",
+            "required": [
+              "id",
+              "username"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_reply_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null bila tidak diatur atau gagal"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "InstagramCommentReplyFailed": {
+        "type": "object",
+        "description": "Data event `instagram.comment_reply_failed`: komentar cocok tetapi DM tidak terkirim. Tidak dicoba lagi otomatis.",
+        "required": [
+          "rule_id",
+          "endpoint_id",
+          "media_id",
+          "comment_id",
+          "reason",
+          "meta_error"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "media_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "window_expired",
+              "quota",
+              "frozen",
+              "meta_error"
+            ],
+            "description": "`window_expired`: lewat 7 hari. `quota`: batas harian habis atau fitur di luar paket. `frozen`: akun beku. `meta_error`: Meta menolak, lihat `meta_error`."
+          },
+          "meta_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       }
     },
     "x-error-codes": {
@@ -8965,6 +10769,14 @@
         "status": 422,
         "description": "Broadcast v3 hanya untuk WhatsApp resmi"
       },
+      "channel_frozen": {
+        "status": 409,
+        "description": "Titik kirim beku karena langganan CRM berakhir"
+      },
+      "channel_limit_reached": {
+        "status": 409,
+        "description": "Batas jumlah akun channel tercapai (kuota paket CRM dan kuota Plaslink dihitung terpisah)"
+      },
       "channel_not_connected": {
         "status": 409,
         "description": "Titik kirim belum siap / terputus"
@@ -8984,6 +10796,10 @@
       "channel_unavailable": {
         "status": 503,
         "description": "Layanan sementara tak tersedia"
+      },
+      "comment_rule_not_found": {
+        "status": 404,
+        "description": "Aturan komentar tidak ada, atau dibuat dengan kunci penerbit lain"
       },
       "contact_blocked": {
         "status": 422,
@@ -9020,6 +10836,66 @@
       "daily_quota_exceeded": {
         "status": 429,
         "description": "Kuota harian habis"
+      },
+      "email_broadcast_audience_empty": {
+        "status": 422,
+        "description": "Audiens tidak berisi kontak"
+      },
+      "email_broadcast_audience_too_large": {
+        "status": 422,
+        "description": "Audiens melebihi batas penerima per broadcast"
+      },
+      "email_broadcast_daily_limit_reached": {
+        "status": 429,
+        "description": "Batas broadcast harian paket tercapai (`details.used`, `details.limit`)"
+      },
+      "email_broadcast_incomplete": {
+        "status": 422,
+        "description": "Broadcast belum lengkap untuk diuji/dikirim (`details.missing`)"
+      },
+      "email_broadcast_invalid": {
+        "status": 422,
+        "description": "Isi broadcast email tidak sah (mis. personalisasi tak dikenal — `details.unknown_merge_keys`). Galat bentuk field dijawab `validation_failed`."
+      },
+      "email_broadcast_invalid_transition": {
+        "status": 409,
+        "description": "Aksi tidak sah untuk status broadcast sekarang (`details.status`)"
+      },
+      "email_broadcast_not_editable": {
+        "status": 409,
+        "description": "Broadcast yang sudah mulai dikirim tidak bisa diubah"
+      },
+      "email_broadcast_not_entitled": {
+        "status": 403,
+        "description": "Paket langganan tidak menyertakan broadcast"
+      },
+      "email_broadcast_not_found": {
+        "status": 404,
+        "description": "Broadcast email tidak ada di akun Anda"
+      },
+      "email_broadcast_schedule_invalid": {
+        "status": 422,
+        "description": "Waktu jadwal sudah lewat atau lebih dari 90 hari ke depan"
+      },
+      "email_broadcast_sender_not_eligible": {
+        "status": 422,
+        "description": "Kotak masuk tidak bisa dipakai untuk broadcast (`details.reason`)"
+      },
+      "email_broadcast_sender_not_found": {
+        "status": 404,
+        "description": "Kotak masuk pengirim tidak ada di akun Anda"
+      },
+      "email_broadcast_suppression_not_found": {
+        "status": 404,
+        "description": "Alamat tidak ada di daftar berhenti langganan"
+      },
+      "email_broadcast_test_failed": {
+        "status": 502,
+        "description": "Semua email uji gagal dikirim (`details.results`)"
+      },
+      "email_broadcast_unavailable": {
+        "status": 503,
+        "description": "Pengiriman broadcast email sedang tidak tersedia"
       },
       "endpoint_not_found": {
         "status": 404,
@@ -9101,9 +10977,17 @@
         "status": 404,
         "description": "Sumber daya tak ditemukan di akun Anda"
       },
+      "limit_reached": {
+        "status": 403,
+        "description": "Batas paket tercapai (mis. jumlah aturan komentar aktif); lihat `details.used` dan `details.limit`"
+      },
       "malformed_json": {
         "status": 400,
         "description": "Body bukan JSON yang sah"
+      },
+      "managed_by_plaslink": {
+        "status": 409,
+        "description": "Akun dihubungkan dari Plaslink; hanya bisa diputus dari sana"
       },
       "media_url_rejected": {
         "status": 422,
@@ -9152,6 +11036,10 @@
       "requires_template": {
         "status": 422,
         "description": "WhatsApp resmi di luar jendela 24 jam — kirim template"
+      },
+      "return_url_not_allowed": {
+        "status": 400,
+        "description": "Origin return_url belum didaftarkan di server"
       },
       "route_not_found": {
         "status": 404,
@@ -9221,13 +11109,17 @@
         "status": 422,
         "description": "Broadcast tak bisa diproses"
       },
+      "unsupported_channel": {
+        "status": 422,
+        "description": "Operasi ini tak tersedia untuk channel tersebut"
+      },
       "validation_failed": {
         "status": 422,
         "description": "Isi permintaan tak sesuai format — lihat `fields`"
       },
       "webhook_limit_reached": {
         "status": 409,
-        "description": "Maks. 5 langganan webhook per tenant"
+        "description": "Maks. 5 langganan webhook per tenant untuk tiap penerbit kunci"
       },
       "webhook_not_found": {
         "status": 404,
@@ -9236,66 +11128,6 @@
       "webhook_url_invalid": {
         "status": 422,
         "description": "URL webhook wajib https & alamat publik"
-      },
-      "email_broadcast_invalid": {
-        "status": 422,
-        "description": "Isi broadcast email tidak sah (mis. personalisasi tak dikenal — `details.unknown_merge_keys`). Galat bentuk field dijawab `validation_failed`."
-      },
-      "email_broadcast_not_found": {
-        "status": 404,
-        "description": "Broadcast email tidak ada di akun Anda"
-      },
-      "email_broadcast_not_editable": {
-        "status": 409,
-        "description": "Broadcast yang sudah mulai dikirim tidak bisa diubah"
-      },
-      "email_broadcast_invalid_transition": {
-        "status": 409,
-        "description": "Aksi tidak sah untuk status broadcast sekarang (`details.status`)"
-      },
-      "email_broadcast_incomplete": {
-        "status": 422,
-        "description": "Broadcast belum lengkap untuk diuji/dikirim (`details.missing`)"
-      },
-      "email_broadcast_sender_not_found": {
-        "status": 404,
-        "description": "Kotak masuk pengirim tidak ada di akun Anda"
-      },
-      "email_broadcast_sender_not_eligible": {
-        "status": 422,
-        "description": "Kotak masuk tidak bisa dipakai untuk broadcast (`details.reason`)"
-      },
-      "email_broadcast_audience_empty": {
-        "status": 422,
-        "description": "Audiens tidak berisi kontak"
-      },
-      "email_broadcast_audience_too_large": {
-        "status": 422,
-        "description": "Audiens melebihi batas penerima per broadcast"
-      },
-      "email_broadcast_schedule_invalid": {
-        "status": 422,
-        "description": "Waktu jadwal sudah lewat atau lebih dari 90 hari ke depan"
-      },
-      "email_broadcast_not_entitled": {
-        "status": 403,
-        "description": "Paket langganan tidak menyertakan broadcast"
-      },
-      "email_broadcast_daily_limit_reached": {
-        "status": 429,
-        "description": "Batas broadcast harian paket tercapai (`details.used`, `details.limit`)"
-      },
-      "email_broadcast_test_failed": {
-        "status": 502,
-        "description": "Semua email uji gagal dikirim (`details.results`)"
-      },
-      "email_broadcast_suppression_not_found": {
-        "status": 404,
-        "description": "Alamat tidak ada di daftar berhenti langganan"
-      },
-      "email_broadcast_unavailable": {
-        "status": 503,
-        "description": "Pengiriman broadcast email sedang tidak tersedia"
       }
     }
   }

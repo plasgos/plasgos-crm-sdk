@@ -1,5 +1,5 @@
 # Dibangkitkan dari openapi/openapi-v3.json oleh scripts/generate-types.mjs — jangan diubah manual.
-# API 3.0.0-rc.2
+# API 3.0.0-rc.4
 """Tipe API v3 (TypedDict) — format kabel (snake_case), sama dengan `ApiResponse.data`."""
 
 from __future__ import annotations
@@ -21,6 +21,11 @@ class Pagination(TypedDict):
     total_pages: int
     has_next_page: bool
     has_prev_page: bool
+
+
+class CursorPagination(TypedDict):
+    next_cursor: Optional[str]
+    has_next_page: bool
 
 
 class ErrorObjectFieldsItem(TypedDict):
@@ -106,9 +111,60 @@ class Endpoint(TypedDict):
     capabilities: EndpointCapabilities
     #: Nama terverifikasi/akun di channel
     name: Optional[str]
-    #: Status mentah dari penyedia (mis. connected, active, disconnected)
+    #: Status mentah dari penyedia (mis. connected, active, disconnected), atau `frozen` = beku karena langganan CRM berakhir (`status: not_ready`)
     status_detail: Optional[str]
     created_at: Optional[str]
+    #: Terisi selama titik kirim beku karena langganan CRM berakhir
+    frozen_at: Optional[str]
+    picture_url: Optional[str]
+    #: Izin Meta yang diberikan (Instagram, Messenger); kosong untuk channel lain
+    scopes: List[str]
+
+
+class ChannelConnectRequest(TypedDict):
+    flow: ConnectableChannel
+    return_url: str
+
+
+class ChannelConnectResponse(TypedDict):
+    authorize_url: str
+    #: Batas menyelesaikan login
+    state_expires_at: Optional[str]
+
+
+class PendingChannelAccount(TypedDict):
+    id: str
+    name: Optional[str]
+    picture_url: Optional[str]
+
+
+class ChannelSelectRequest(TypedDict):
+    flow: ConnectableChannel
+    account_id: str
+
+
+class ChannelDisconnectedEvent(TypedDict):
+    """Data event `channel.disconnected`."""
+
+    endpoint_id: str
+    channel: ChannelName
+    #: `user` (diputus tenant), `deauthorized` / `revoked` (izin dicabut di Meta), `freeze_expired` (beku terlalu lama). Daftar terbuka.
+    reason: Optional[str]
+
+
+class ChannelFrozenEvent(TypedDict):
+    """Data event `channel.frozen`: langganan CRM berakhir."""
+
+    endpoint_id: str
+    channel: ChannelName
+    frozen_at: Optional[str]
+
+
+class ChannelUnfrozenEvent(TypedDict):
+    """Data event `channel.unfrozen`: titik kirim bisa dipakai lagi tanpa dihubungkan ulang."""
+
+    endpoint_id: str
+    channel: ChannelName
 
 
 class _TemplateParametersItemRequired(TypedDict):
@@ -281,6 +337,7 @@ class Message(TypedDict):
     #: Waktu perubahan status terakhir yang tercatat.
     timestamp: Optional[str]
     email: Optional[MessageEmail]
+    customer: Optional[MessageCustomer]
 
 
 class ContactInput(TypedDict, total=False):
@@ -594,7 +651,7 @@ class WebhookEvent(TypedDict):
     type: WebhookEventType
     api_version: Literal["v3"]
     created_at: str
-    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed).
+    #: Objek sumber daya, bentuknya sama dengan GET di API (Message, Contact, Lead, Broadcast, Enrollment, DealEvent, WebchatVisitorIdentified, EmailMessageBounced, EmailBroadcast, EmailBroadcastUnsubscribed, Endpoint, ChannelDisconnectedEvent, ChannelFrozenEvent, ChannelUnfrozenEvent, InstagramCommentReplied, InstagramCommentReplyFailed).
     data: Dict[str, Any]
 
 
@@ -685,6 +742,18 @@ class EmailChannelOptions(TypedDict, total=False):
     bcc: List[str]
     #: `false` = tanpa tanda tangan bawaan kotak masuk.
     include_signature: bool
+
+
+class MessageCustomer(TypedDict):
+    """Lawan bicara di Instagram & Messenger, sama untuk pesan masuk dan keluar. `null` untuk channel lain (ambil lewat `GET /contacts/{contact_id}`) dan di jawaban `POST /messages`."""
+
+    #: Id pelanggan di akun ini (IGSID atau PSID). Pakai sebagai `contact.external_id` untuk membalas.
+    external_id: str
+    name: Optional[str]
+    #: Username Instagram tanpa `@`; selalu `null` di Messenger.
+    username: Optional[str]
+    #: Foto profil dari Meta. Tautannya bisa kedaluwarsa.
+    picture_url: Optional[str]
 
 
 _MessageEmailRequired = TypedDict(
@@ -942,6 +1011,180 @@ class EmailBroadcastUnsubscribed(TypedDict, total=False):
     unsubscribed_at: str
 
 
+class MediaItem(TypedDict):
+    id: str
+    #: `IMAGE`, `VIDEO`, `CAROUSEL_ALBUM`
+    media_type: Optional[str]
+    caption: Optional[str]
+    permalink: Optional[str]
+    #: Tautan CDN Meta, kedaluwarsa. Jangan disimpan.
+    thumbnail_url: Optional[str]
+    timestamp: Optional[str]
+
+
+class CommentKeyword(TypedDict):
+    #: `contains`: teks ini ada di mana pun dalam komentar ("harga" juga cocok dengan "berharga"). `equals`: seluruh komentar.
+    match: Literal["contains", "equals"]
+    #: Huruf besar/kecil dan spasi ganda diabaikan.
+    keyword: str
+
+
+class CommentButton(TypedDict):
+    title: str
+    url: str
+
+
+class _CommentRuleInputDmRequired(TypedDict):
+    #: Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter.
+    text: str
+
+
+class CommentRuleInputDm(_CommentRuleInputDmRequired, total=False):
+    #: Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL.
+    button: Optional[CommentButton]
+
+
+class CommentRuleInputPublicReply(TypedDict):
+    """Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."""
+
+    variants: List[str]
+
+
+class _CommentRuleInputRequired(TypedDict):
+    #: Akun Instagram (id dari `GET /endpoints`)
+    endpoint_id: str
+    name: str
+    #: Cukup salah satu yang cocok.
+    keywords: List[CommentKeyword]
+    dm: CommentRuleInputDm
+
+
+class CommentRuleInput(_CommentRuleInputRequired, total=False):
+    enabled: bool
+    media_scope: Literal["all", "selected"]
+    #: Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`.
+    media_ids: List[str]
+    #: Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas.
+    public_reply: CommentRuleInputPublicReply
+    #: Satu DM per orang per post untuk aturan ini.
+    once_per_user_per_media: bool
+    #: Abaikan komentar yang membalas komentar lain.
+    ignore_replies_in_thread: bool
+    #: Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`.
+    metadata: Dict[str, Any]
+
+
+class CommentRulePatchDm(TypedDict, total=False):
+    #: Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter.
+    text: str
+    #: Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL.
+    button: Optional[CommentButton]
+
+
+class CommentRulePatchPublicReply(TypedDict):
+    """Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."""
+
+    variants: List[str]
+
+
+class CommentRulePatch(TypedDict, total=False):
+    """`endpoint_id` tidak bisa diubah; buat aturan baru untuk akun lain."""
+
+    name: str
+    enabled: bool
+    media_scope: Literal["all", "selected"]
+    #: Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`.
+    media_ids: List[str]
+    #: Cukup salah satu yang cocok.
+    keywords: List[CommentKeyword]
+    dm: CommentRulePatchDm
+    #: Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas.
+    public_reply: CommentRulePatchPublicReply
+    #: Satu DM per orang per post untuk aturan ini.
+    once_per_user_per_media: bool
+    #: Abaikan komentar yang membalas komentar lain.
+    ignore_replies_in_thread: bool
+    #: Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`.
+    metadata: Dict[str, Any]
+
+
+class CommentRuleDm(TypedDict):
+    #: Tanpa tombol ≤ 1000 karakter dan ≤ 1000 byte UTF-8 (emoji memakai lebih dari satu byte); dengan tombol ≤ 640 karakter.
+    text: str
+    #: Bila Instagram menolak bentuk tombol, dikirim sekali lagi sebagai teks + URL.
+    button: Optional[CommentButton]
+
+
+class CommentRulePublicReply(TypedDict):
+    """Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas."""
+
+    variants: List[str]
+
+
+class CommentRuleStats(TypedDict):
+    #: Komentar yang cocok, termasuk yang dilewati karena orangnya sudah menerima DM
+    matched: int
+    sent: int
+    failed: int
+    last_sent_at: Optional[str]
+
+
+class CommentRule(TypedDict):
+    id: str
+    endpoint_id: str
+    name: str
+    enabled: bool
+    media_scope: Literal["all", "selected"]
+    #: Wajib minimal satu bila `selected`; dikosongkan bila `all`. Id dari `GET /endpoints/{endpoint_id}/media`.
+    media_ids: List[str]
+    #: Cukup salah satu yang cocok.
+    keywords: List[CommentKeyword]
+    dm: CommentRuleDm
+    #: Balasan publik di bawah komentar setelah DM terkirim; satu variasi dipilih acak. Kosong = tidak membalas.
+    public_reply: CommentRulePublicReply
+    #: Satu DM per orang per post untuk aturan ini.
+    once_per_user_per_media: bool
+    #: Abaikan komentar yang membalas komentar lain.
+    ignore_replies_in_thread: bool
+    #: Milik Anda, ≤ 1024 byte JSON; disimpan apa adanya dan dikembalikan di `instagram.comment_replied`.
+    metadata: Dict[str, Any]
+    stats: CommentRuleStats
+    created_at: str
+    updated_at: str
+
+
+class InstagramCommentRepliedCommenter(TypedDict):
+    id: Optional[str]
+    username: Optional[str]
+
+
+class InstagramCommentReplied(TypedDict):
+    """Data event `instagram.comment_replied`: DM untuk komentar terkirim."""
+
+    rule_id: str
+    endpoint_id: str
+    media_id: Optional[str]
+    comment_id: str
+    commenter: InstagramCommentRepliedCommenter
+    message_id: Optional[str]
+    #: null bila tidak diatur atau gagal
+    public_reply_id: Optional[str]
+    metadata: Dict[str, Any]
+    sent_at: Optional[str]
+
+
+class InstagramCommentReplyFailed(TypedDict):
+    """Data event `instagram.comment_reply_failed`: komentar cocok tetapi DM tidak terkirim. Tidak dicoba lagi otomatis."""
+
+    rule_id: str
+    endpoint_id: str
+    media_id: Optional[str]
+    comment_id: str
+    #: `window_expired`: lewat 7 hari. `quota`: batas harian habis atau fitur di luar paket. `frozen`: akun beku. `meta_error`: Meta menolak, lihat `meta_error`.
+    reason: Literal["window_expired", "quota", "frozen", "meta_error"]
+    meta_error: Optional[str]
+
+
 class GetMeMeta(Meta):
     """meta GET /me"""
 
@@ -950,6 +1193,39 @@ class GetMeMeta(Meta):
 
 class ListChannelsMeta(Meta):
     """meta GET /channels"""
+
+    pass
+
+
+class ConnectChannelMeta(Meta):
+    """meta POST /channels/connect"""
+
+    pass
+
+
+class ListPendingChannelAccountsQuery(TypedDict, total=False):
+    """Query GET /channels/connect/pending"""
+
+    flow: ConnectableChannel
+
+
+class ListPendingChannelAccountsData(TypedDict):
+    flow: ConnectableChannel
+    accounts: List[PendingChannelAccount]
+
+
+class ListPendingChannelAccountsMeta(Meta):
+    """meta GET /channels/connect/pending"""
+
+    pass
+
+
+class SelectChannelAccountData(TypedDict):
+    endpoint: Endpoint
+
+
+class SelectChannelAccountMeta(Meta):
+    """meta POST /channels/connect/select"""
 
     pass
 
@@ -977,6 +1253,12 @@ class GetEndpointMeta(Meta):
     pass
 
 
+class DisconnectEndpointMeta(Meta):
+    """meta DELETE /endpoints/{endpoint_id}"""
+
+    pass
+
+
 class ListEndpointTemplatesQuery(TypedDict, total=False):
     """Query GET /endpoints/{endpoint_id}/templates"""
 
@@ -990,6 +1272,20 @@ class ListEndpointTemplatesMeta(Meta):
     """meta GET /endpoints/{endpoint_id}/templates"""
 
     pagination: Pagination
+
+
+class ListEndpointMediaQuery(TypedDict, total=False):
+    """Query GET /endpoints/{endpoint_id}/media"""
+
+    #: `next_cursor` dari halaman sebelumnya (jangan diurai).
+    cursor: str
+    limit: int
+
+
+class ListEndpointMediaMeta(Meta):
+    """meta GET /endpoints/{endpoint_id}/media"""
+
+    pagination: CursorPagination
 
 
 class ListTemplateVariablesMeta(Meta):
@@ -1017,6 +1313,25 @@ class GetMessageSendOptionsMeta(Meta):
     pass
 
 
+class ListMessagesQuery(TypedDict, total=False):
+    """Query GET /messages"""
+
+    endpoint_id: str
+    #: `<channel>:<external_id>` — batasi ke satu pelanggan. Tak dikenal → daftar kosong.
+    contact: str
+    #: ISO 8601. Bawaan dan paling lama 30 hari ke belakang; lebih lama → `422 validation_failed`.
+    since: str
+    #: `next_cursor` dari halaman sebelumnya (jangan diurai).
+    cursor: str
+    limit: int
+
+
+class ListMessagesMeta(Meta):
+    """meta GET /messages"""
+
+    pagination: CursorPagination
+
+
 class SendMessageMeta(Meta):
     """meta POST /messages"""
 
@@ -1028,6 +1343,46 @@ class SendMessageMeta(Meta):
 
 class GetMessageMeta(Meta):
     """meta GET /messages/{message_id}"""
+
+    pass
+
+
+class ListCommentRulesQuery(TypedDict, total=False):
+    """Query GET /comment-rules"""
+
+    #: Batasi ke satu akun Instagram
+    endpoint_id: str
+    #: `next_cursor` dari halaman sebelumnya (jangan diurai).
+    cursor: str
+    limit: int
+
+
+class ListCommentRulesMeta(Meta):
+    """meta GET /comment-rules"""
+
+    pagination: CursorPagination
+
+
+class CreateCommentRuleMeta(Meta):
+    """meta POST /comment-rules"""
+
+    pass
+
+
+class GetCommentRuleMeta(Meta):
+    """meta GET /comment-rules/{rule_id}"""
+
+    pass
+
+
+class UpdateCommentRuleMeta(Meta):
+    """meta PATCH /comment-rules/{rule_id}"""
+
+    pass
+
+
+class DeleteCommentRuleMeta(Meta):
+    """meta DELETE /comment-rules/{rule_id}"""
 
     pass
 
@@ -1478,31 +1833,48 @@ class ListEmailBroadcastRecipientsMeta(Meta):
     pagination: Pagination
 
 
-Scope = Literal["account:read", "channels:read", "messages:read", "messages:write", "contacts:read", "contacts:write", "leads:read", "leads:write", "broadcasts:read", "broadcasts:write", "followups:read", "followups:write", "webhooks:manage"]
+Scope = Literal["account:read", "channels:read", "channels:write", "messages:read", "messages:write", "contacts:read", "contacts:write", "leads:read", "leads:write", "broadcasts:read", "broadcasts:write", "followups:read", "followups:write", "automations:read", "automations:write", "webhooks:manage"]
 ChannelName = Literal["whatsapp", "instagram", "messenger", "webchat", "email"]
 Transport = Literal["official", "unofficial"]
+ConnectableChannel = Literal["instagram", "messenger"]
 ContentType = Literal["text", "image", "video", "audio", "document", "template"]
 MessageStatus = Literal["pending", "sent", "delivered", "read", "failed"]
 Content = Union[ContentText, ContentMedia, ContentTemplate]
 BroadcastStatus = Literal["scheduled", "processing", "paused", "completed", "cancelled", "failed"]
 EnrollmentStatus = Literal["active", "completed", "stopped"]
-WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed", "webhook.test"]
+WebhookEventType = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed", "channel.connected", "channel.disconnected", "channel.frozen", "channel.unfrozen", "instagram.comment_replied", "instagram.comment_reply_failed", "webhook.test"]
 BroadcastRecipientStatus = Literal["pending", "sent", "delivered", "read", "failed", "cancelled"]
-WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed"]
+WebhookSubscribableEvent = Literal["message.received", "message.status_updated", "contact.created", "contact.updated", "lead.created", "lead.stage_changed", "deal.won", "deal.lost", "broadcast.completed", "followup.enrollment.completed", "followup.enrollment.stopped", "webchat.visitor.identified", "email.message.bounced", "email.broadcast.completed", "email.broadcast.unsubscribed", "channel.connected", "channel.disconnected", "channel.frozen", "channel.unfrozen", "instagram.comment_replied", "instagram.comment_reply_failed"]
 EmailBroadcastStatus = Literal["draft", "scheduled", "sending", "paused", "completed", "cancelled", "failed"]
 CreateEmailBroadcastRequest = EmailBroadcastInput
 GetMeData = Me
 ListChannelsData = List[Channel]
+ConnectChannelBody = ChannelConnectRequest
+ConnectChannelData = ChannelConnectResponse
+SelectChannelAccountBody = ChannelSelectRequest
 ListEndpointsData = List[Endpoint]
 ListEndpointsItem = Endpoint
 GetEndpointData = Endpoint
+DisconnectEndpointData = Any
 ListEndpointTemplatesData = List[Template]
 ListEndpointTemplatesItem = Template
+ListEndpointMediaData = List[MediaItem]
+ListEndpointMediaItem = MediaItem
 ListTemplateVariablesData = List[TemplateVariable]
 GetMessageSendOptionsData = SendOptions
+ListMessagesData = List[Message]
+ListMessagesItem = Message
 SendMessageBody = SendMessageRequest
 SendMessageData = Message
 GetMessageData = Message
+ListCommentRulesData = List[CommentRule]
+ListCommentRulesItem = CommentRule
+CreateCommentRuleBody = CommentRuleInput
+CreateCommentRuleData = CommentRule
+GetCommentRuleData = CommentRule
+UpdateCommentRuleBody = CommentRulePatch
+UpdateCommentRuleData = CommentRule
+DeleteCommentRuleData = Any
 ListContactsData = List[Contact]
 ListContactsItem = Contact
 CreateContactBody = ContactInput
