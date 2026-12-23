@@ -136,9 +136,9 @@ class MessagesResource(_Resource):
         return self._http.request("GET", _path("messages", message_id), options=options)
 
     def list(self, params: Optional[_t.ListMessagesQuery] = None, *, options: Optional[RequestOptions] = None, **kwargs: QueryValue) -> CursorPage[_t.ListMessagesItem]:
-        """Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+        """Message history of one endpoint, oldest first, without internal notes.
 
-        ``since`` defaults to, and may go back at most, 30 days (older → ``ValidationError``). ``contact`` is
+        Useful to catch up after a freeze or a missed webhook. ``endpoint_id`` is required. ``since`` defaults to, and may go back at most, 30 days (older → ``ValidationError``). ``contact`` is
         ``<channel>:<external_id>``; an unknown contact gives an empty list.
         """
         return self._http.request_cursor_page("/messages", _query(params, kwargs), options)

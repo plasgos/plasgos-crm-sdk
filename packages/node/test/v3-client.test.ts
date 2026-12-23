@@ -458,7 +458,7 @@ describe("CRM Channels (SDK_SPEC §3)", () => {
 
   it("a response without pagination is the last page", async () => {
     const { client: c } = client([ok([{ id: "m1" }], {})]);
-    expect(await (await c.messages.list()).nextPage()).toBeNull();
+    expect(await (await c.messages.list({ endpoint_id: "ep1" })).nextPage()).toBeNull();
   });
 
   it.each([

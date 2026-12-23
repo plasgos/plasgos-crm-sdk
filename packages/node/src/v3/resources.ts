@@ -112,11 +112,11 @@ export class MessagesResource extends Resource {
   }
 
   /**
-   * Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+   * Message history of one endpoint (`endpoint_id` is required), oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
    * `since` defaults to, and may go back at most, 30 days (older → ValidationError). `contact` is
    * `<channel>:<external_id>`; an unknown contact gives an empty list.
    */
-  list(params: QueryOf<"listMessages"> = {}, options?: RequestOptions): CursorListing<"listMessages"> {
+  list(params: QueryOf<"listMessages">, options?: RequestOptions): CursorListing<"listMessages"> {
     return this.http.requestCursorPage("/messages", params, options);
   }
 }

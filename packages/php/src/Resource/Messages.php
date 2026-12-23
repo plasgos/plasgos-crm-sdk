@@ -67,14 +67,14 @@ final class Messages extends AbstractResource
     }
 
     /**
-     * Message history, oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
+     * Message history of one endpoint (`endpoint_id` is required), oldest first, without internal notes; useful to catch up after a freeze or a missed webhook.
      * `since` defaults to, and may go back at most, 30 days (older → ValidationException). `contact` is
      * `<channel>:<external_id>`; an unknown contact gives an empty list.
      *
      * @param ListMessagesQuery $params
      * @return CursorPage<ListMessagesItem>
      */
-    public function list(array $params = [], ?RequestOptions $options = null): CursorPage
+    public function list(array $params, ?RequestOptions $options = null): CursorPage
     {
         /** @var CursorPage<ListMessagesItem> $page */
         $page = $this->http->requestCursorPage('/messages', $params, $options);

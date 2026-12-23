@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Connect accounts from your own product (every method below is sync & async): `client.channels.connect` (returns `authorize_url`), `channels.pending_accounts`, `channels.select_account`, and `client.endpoints.disconnect` (204, history stays). Scope `channels:write`.
 - `client.comment_rules`: Instagram comment → automatic DM, with an optional public reply — `list`, `create`, `get`, `update`, `delete`. Scopes `automations:read` / `automations:write`.
 - `client.endpoints.media`: posts of an Instagram account, to choose which ones a comment rule covers.
-- `client.messages.list`: message history across conversations, oldest first, at most 30 days back.
+- `client.messages.list`: message history of one endpoint (`endpoint_id` required) across its conversations, oldest first, at most 30 days back.
 - `CursorPage` / `AsyncCursorPage`: result of the lists above — `items`, `next_cursor`, `has_next_page()`, `next_page()`, `auto_paging()`.
 - Webhook events `channel.connected`, `channel.disconnected`, `channel.frozen`, `channel.unfrozen`, `instagram.comment_replied`, `instagram.comment_reply_failed` in `WebhookEventType`; golden vectors `webhook[3]` and `webhook[4]` in `docs/vectors-v3.json`.
 

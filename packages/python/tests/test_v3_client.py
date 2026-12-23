@@ -560,7 +560,7 @@ def test_cursor_page_walks_with_cursor() -> None:
     assert (following.next_cursor, following.has_next_page(), following.next_page()) == (None, False, None)
     assert [m["id"] for m in c.client.messages.list(endpoint_id="ep1", limit=2).auto_paging()] == ["m1", "m2", "m3"]
     assert len(c.requests) == 4
-    assert c.client.messages.list().next_page() is None  # no pagination block = last page
+    assert c.client.messages.list(endpoint_id="ep1").next_page() is None  # no pagination block = last page
 
 
 @pytest.mark.parametrize(

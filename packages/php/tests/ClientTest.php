@@ -584,7 +584,7 @@ final class ClientTest extends TestCase
 
         self::assertSame(['m1', 'm2', 'm3'], array_column(iterator_to_array($messages->list(['endpoint_id' => 'ep1', 'limit' => 2])->autoPaging(), false), 'id'));
         self::assertCount(4, $http->requests);
-        self::assertNull($messages->list()->nextPage(), 'no pagination block = last page');
+        self::assertNull($messages->list(['endpoint_id' => 'ep1'])->nextPage(), 'no pagination block = last page');
     }
 
     /** @return iterable<string, array{int, string, class-string<PlasgosApiException>}> */
